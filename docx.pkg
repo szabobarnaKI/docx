@@ -6,8 +6,9 @@ d title page, standardised headings, a table of contents with internal
 d links, zebra-shaded tables, checkpoints and numbered output files.
 d Text, titles and table cells may contain SMCL markup as in Stata graphs
 d (bold, italic, underline, superscript, subscript, Greek letters and
-d symbols), also in the cells of data(), matrix(), etable and collect
-d tables. Subcommands it does not define are passed on to putdocx unchanged.
+d symbols; colon form {bf:..} and toggles {bf}..{sf}), also in the cells
+d of data(), matrix(), etable and collect tables. Subcommands it does
+d not define are passed on to putdocx unchanged.
 d
 d docxlabel (also callable as docx label) copies or reports a Microsoft
 d Purview sensitivity label of a .docx/.xlsx/.pptx file, using only

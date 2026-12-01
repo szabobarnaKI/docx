@@ -1,4 +1,4 @@
-*! version 1.3.0  01dec2026 (SMCL markup in docx text, titles, TOC, docx table, docx collect; save option senslabel())
+*! version 1.4.0  01dec2026 (SMCL toggles {bf} {it} {ul} {sup} {sub} {sf} {rm} {reset} and {sf:} {rm:} spans; 1.3.0: SMCL markup in docx text, titles, TOC, docx table, docx collect; save option senslabel())
 *! docx: extended functions for putdocx; docx label forwards to docxlabel
 //capture program drop docx
 program define docx, rclass
@@ -599,9 +599,9 @@ version 19.0
 mata:
 
 struct _docx_smcl_state {
-	real colvector kind, mt, skip, fc, fs, ss, os, tp, op, oa
+	real colvector kind, mt, skip, fc, fs, fv, os, tp, op, oa
 	string colvector txt, o
-	real scalar n, fp, ssp, on, b, i, u, sc, anyrec, cp, ca
+	real scalar n, fp, on, b, i, u, sc, anyrec, cp, ca
 	string scalar warn
 }
 
@@ -618,14 +618,38 @@ real scalar _docx_smcl_nalpha(string scalar t)
 	return(j - 1)
 }
 
-// byte length of an atom ({c -(}, {c )-}, {&name}) starting at i, else 0
+// toggle code of a name: 1 bf, 2 it, 3 ul, 4 sup, 5 sub, 6 sf/rm, 7 reset, else 0
+real scalar _docx_smcl_togglecode(string scalar name)
+{
+	if (name == "bf") return(1)
+	if (name == "it") return(2)
+	if (name == "ul") return(3)
+	if (name == "sup" | name == "superscript") return(4)
+	if (name == "sub" | name == "subscript") return(5)
+	if (name == "sf" | name == "rm") return(6)
+	if (name == "reset") return(7)
+	return(0)
+}
+
+// byte length of an atom ({c -(}, {c )-}, {&name}, toggle {bf} {it} {ul} {sup}
+// {superscript} {sub} {subscript} {sf} {rm} {reset}, blanks before the
+// closing brace allowed) starting at i, else 0
 real scalar _docx_smcl_atomlen(string scalar s, real scalar i)
 {
-	real scalar m
+	real scalar m, j
 	if (substr(s, i, 6) == "{c -(}" | substr(s, i, 6) == "{c )-}") return(6)
-	if (substr(s, i, 2) != "{&") return(0)
-	m = _docx_smcl_nalpha(substr(s, i + 2, .))
-	if (m > 0 & substr(s, i + 2 + m, 1) == "}") return(m + 3)
+	if (substr(s, i, 1) != "{") return(0)
+	if (substr(s, i + 1, 1) == "&") {
+		m = _docx_smcl_nalpha(substr(s, i + 2, .))
+		if (m > 0 & substr(s, i + 2 + m, 1) == "}") return(m + 3)
+		return(0)
+	}
+	m = _docx_smcl_nalpha(substr(s, i + 1, .))
+	if (m == 0) return(0)
+	if (_docx_smcl_togglecode(substr(s, i + 1, m)) == 0) return(0)
+	j = i + 1 + m
+	while (substr(s, j, 1) == " ") j = j + 1
+	if (substr(s, j, 1) == "}") return(j - i + 1)
 	return(0)
 }
 
@@ -696,7 +720,8 @@ real colvector _docx_smcl_match(real colvector kind, real scalar n, real scalar 
 	return(mt)
 }
 
-// 1 bf, 2 it, 3 ul, 4 superscript, 5 subscript, 0 unknown (case-sensitive)
+// colon form: 1 bf, 2 it, 3 ul, 4 superscript, 5 subscript, 6 sf/rm,
+// 0 unknown (case-sensitive)
 real scalar _docx_smcl_stylecode(string scalar name)
 {
 	if (name == "bf") return(1)
@@ -704,6 +729,7 @@ real scalar _docx_smcl_stylecode(string scalar name)
 	if (name == "ul") return(3)
 	if (name == "sup" | name == "superscript") return(4)
 	if (name == "sub" | name == "subscript") return(5)
+	if (name == "sf" | name == "rm") return(6)
 	return(0)
 }
 
@@ -738,6 +764,21 @@ void _docx_smcl_emit(struct _docx_smcl_state scalar S, string scalar t)
 void _docx_smcl_atom(struct _docx_smcl_state scalar S, string scalar t)
 {
 	string scalar sym
+	real scalar tg
+	if (substr(t, 2, 1) != "&" & t != "{c -(}" & t != "{c )-}") {
+		// toggle (1.4.0): graph rules, face (bold, italic or underline)
+		// single-valued, no off by repeat
+		tg = _docx_smcl_togglecode(strrtrim(substr(t, 2, strlen(t) - 2)))
+		if (tg == 4 | tg == 5) S.sc = tg - 3
+		else {
+			S.b = (tg == 1)
+			S.i = (tg == 2)
+			S.u = (tg == 3)
+			if (tg == 7) S.sc = 0
+		}
+		S.anyrec = 1
+		return
+	}
 	if (t == "{c -(}") {
 		_docx_smcl_emit(S, "{")
 		S.anyrec = 1
@@ -774,17 +815,26 @@ void _docx_smcl_open(struct _docx_smcl_state scalar S, real scalar k)
 	if (m > 0 & c == ":") st = _docx_smcl_stylecode(substr(nt, 1, m))
 	if (S.mt[k] > 0 & st > 0) {
 		S.skip[k + 1] = m + 1
-		if (st >= 4) {
-			S.ssp = S.ssp + 1
-			S.ss[S.ssp] = S.sc
-			S.sc = st - 3
-		}
-		else if (st == 1) S.b = S.b + 1
-		else if (st == 2) S.i = S.i + 1
-		else S.u = S.u + 1
 		S.fp = S.fp + 1
 		S.fc[S.fp] = S.mt[k]
 		S.fs[S.fp] = st
+		// each span saves only its own attribute (script or face; the
+		// face = bold + 2 italic + 4 underline)
+		if (st == 4 | st == 5) {
+			S.fv[S.fp] = S.sc
+			S.sc = st - 3
+		}
+		else {
+			S.fv[S.fp] = S.b + 2 * S.i + 4 * S.u
+			if (st == 1) S.b = 1
+			else if (st == 2) S.i = 1
+			else if (st == 3) S.u = 1
+			else {
+				S.b = 0
+				S.i = 0
+				S.u = 0
+			}
+		}
 		S.anyrec = 1
 		return
 	}
@@ -808,13 +858,12 @@ void _docx_smcl_close(struct _docx_smcl_state scalar S, real scalar k)
 			st = S.fs[S.fp]
 			S.fp = S.fp - 1
 			if (st == 0) _docx_smcl_emit(S, "}")
-			else if (st >= 4) {
-				S.sc = S.ss[S.ssp]
-				S.ssp = S.ssp - 1
+			else if (st == 4 | st == 5) S.sc = S.fv[S.fp + 1]
+			else {
+				S.b = mod(S.fv[S.fp + 1], 2)
+				S.i = mod(floor(S.fv[S.fp + 1] / 2), 2)
+				S.u = floor(S.fv[S.fp + 1] / 4)
 			}
-			else if (st == 1) S.b = S.b - 1
-			else if (st == 2) S.i = S.i - 1
-			else S.u = S.u - 1
 			return
 		}
 	}
@@ -838,13 +887,12 @@ void _docx_smcl_walk(string scalar s, struct _docx_smcl_state scalar S)
 	S.skip = J(n, 1, 0)
 	S.fc = J(n, 1, 0)
 	S.fs = J(n, 1, 0)
-	S.ss = J(n, 1, 0)
+	S.fv = J(n, 1, 0)
 	S.o = J(n, 1, "")
 	S.os = J(n, 1, 0)
 	S.op = J(n, 1, 0)
 	S.oa = J(n, 1, 0)
 	S.fp = 0
-	S.ssp = 0
 	S.on = 0
 	S.b = 0
 	S.i = 0

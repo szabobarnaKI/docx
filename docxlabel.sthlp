@@ -42,7 +42,8 @@ Word stores a label in two places, and {cmd:docxlabel} copies both when present:
 
 {phang2}1. the {cmd:MSIP_Label_}{it:guid}{cmd:_*} custom document properties in {cmd:docProps/custom.xml}
 (Enabled, SetDate, Method, Name, SiteId, ActionId, ContentBits);{p_end}
-{phang2}2. the part {cmd:docMetadata/LabelInfo.xml} with its relationship and content type (newer Office versions).{p_end}
+{phang2}2. the part {cmd:docMetadata/LabelInfo.xml} with its relationship and content type (newer Office
+versions).{p_end}
 
 {pstd}
 Existing label metadata in {it:target} is removed first; other custom properties of {it:target} are kept and
@@ -58,8 +59,8 @@ Without {cmd:from()}, {cmd:docxlabel} only reports the label of {it:file}.
 {title:Remarks}
 
 {pstd}
-Only the label metadata is copied. Visual content markings that a label may add (header, footer,
-watermark) are not created; Word may add them the next time it saves the file.
+Only the label metadata is copied. Visual content markings that a label may add (header, footer, watermark) are not
+created; Word may add them the next time it saves the file.
 
 {pstd}
 Files encrypted by a label with protection (or by a password) are not zip files and cannot be read or

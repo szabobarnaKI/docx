@@ -112,11 +112,21 @@ The markup is the one of Stata graph text (`help graph_text`):
 | `{ul:text}` | underline |
 | `{sup:text}`, `{superscript:text}` | superscript |
 | `{sub:text}`, `{subscript:text}` | subscript |
+| `{sf:text}`, `{rm:text}` | regular (not bold, italic or underlined) |
+| `{bf}`, `{it}`, `{ul}` | toggle: bold, italic, underline from here on |
+| `{sup}`, `{sub}` (`{superscript}`, `{subscript}`) | toggle: superscript, subscript from here on |
+| `{sf}`, `{rm}` | toggle: back to regular (ends bold/italic/underline) |
+| `{reset}` | toggle: regular and normal script |
 | `{c -(}`, `{c )-}` | literal `{` and `}` |
 | `{&name}` | symbol: all 148 names of `help graph_text`, e.g. `{&alpha}` α, `{&Delta}` Δ, `{&ge}` ≥, `{&le}` ≤, `{&plusminus}` ±, `{&chi}` χ, `{&degree}` ° |
 
 - Directives nest: `{bf:R{sup:2}}`, `HR{sub:{it:adj}}`. Superscript and subscript cannot be combined in Word; the innermost wins.
-- Names are case-sensitive and need the colon form; the toggle forms `{bf}…{sf}` are not supported.
+- Names are case-sensitive (`{BF}` stays literal); a blank before the closing brace of a toggle is allowed (`{bf }`).
+- Toggles (1.4.0) work as in Stata graphs: a toggle sets its attribute for all following text, up to the end of the text or of the enclosing span of the same attribute; repeating it does not switch it off. Bold, italic and underline are one attribute (the face): `{it}` after `{bf}` gives italic, not bold italic, and `{ul}` after `{bf}` underline only; `{sf}`/`{rm}` go back to regular. Graphs have no underline; `{ul}` follows the rules of `{bf}` and `{it}`. `{sub}` after `{sup}` gives subscript; only `{reset}` returns to normal script. Example: `{bf}HR{sf} = 0.82, R{sup}2{reset} = 0.31`.
+- A span restores only its own attribute at its end: in `{bf:a {it}b} c`, c is regular; in `{sup:2 {bf}x} y`, y is bold in normal script.
+- Spans add to each other: `{bf:a {it:b}}` gives a bold italic b (graphs would show italic only), `{bf}a {ul:b}` a bold underlined b.
+- Options cannot be switched off by markup: with `bold`, `{it}x` is bold italic and `{ul}x` bold underlined, and `{sf}`/`{reset}` leave the text bold.
+- Not supported (literal text plus a note): `{reset:…}`, `{txt}`, and the graph font tags `{stSans}`, `{stSerif}`, `{stMono}`, `{stSymbol}`, `{fontface …}` (use the `font()` option).
 - Unknown directives and unbalanced braces stay as literal text, with a note. Text is never dropped.
 - Text without markup gives exactly the same output as the `putdocx` command.
 - Markup is applied in what `docx` writes: `docx text`, the `text()` of `maintitle`, `author`, `title`, `subtitle` (and their TOC lines), `docx table`, `docx collect`. Plain `putdocx` commands and `putdocx textblock` are not changed: `docx textblock` is passed to `putdocx textblock` unchanged, and the block must be ended with `putdocx textblock end`, not `docx textblock end`.
@@ -127,6 +137,7 @@ docx paragraph
 docx text (" (n {&ge} " + string(_N) + ")"), linebreak
 docx table t = (2,2), border(all)
 docx table t(1,1) = "{&chi}{sup:2}", bold halign(center)
+docx table t(1,2) = "{it}P{sf} for trend"
 
 sysuse auto, clear
 label variable weight "Weight ({it:lb})"
@@ -200,6 +211,6 @@ After installation, type `help docx` and `help docxlabel` in Stata.
 
 ## AI disclosure
 
-The SMCL markup support (version 1.3.0) was developed using substantial work from Claude AI (Anthropic), with human supervision.
+The SMCL markup support (versions 1.3.0 and 1.4.0) was developed using substantial work from Claude AI (Anthropic), with human supervision.
 
 Barna Szabó-Söderberg, Karolinska Institutet
