@@ -4,14 +4,17 @@ d
 d docx simplifies building formatted Word (.docx) reports with putdocx:
 d title page, standardised headings, a table of contents with internal
 d links, zebra-shaded tables, checkpoints and numbered output files.
-d Subcommands it does not define are passed on to putdocx unchanged.
+d Text, titles and table cells may contain SMCL markup as in Stata graphs
+d (bold, italic, underline, superscript, subscript, Greek letters and
+d symbols), also in the cells of data(), matrix(), etable and collect
+d tables. Subcommands it does not define are passed on to putdocx unchanged.
 d
 d docxlabel (also callable as docx label) copies or reports a Microsoft
 d Purview sensitivity label of a .docx/.xlsx/.pptx file, using only
 d Stata's built-in Java.
 d
 d Requires: Stata version 19
-d Distribution-Date: 20261124
+d Distribution-Date: 20261201
 d Author: szabobarnaKI, Karolinska Institutet
 d Support: https://github.com/szabobarnaKI/docx/issues
 f docx.ado

@@ -2,7 +2,7 @@
 
 **Extended functions for `putdocx` in Stata** – build consistently formatted Word (`.docx`) reports with short, readable commands, and give them the right Microsoft Purview sensitivity label.
 
-`docx` adds one-line commands for the parts of a report that otherwise take several `putdocx` calls: title page, section headings, a linked table of contents, zebra-shaded tables, checkpoints, numbered output files and sensitivity labels. Anything `docx` does not define is passed straight to `putdocx`, so you can mix `docx …` and plain `putdocx` commands freely.
+`docx` adds one-line commands for the parts of a report that otherwise take several `putdocx` calls: title page, section headings, a linked table of contents, zebra-shaded tables, checkpoints, numbered output files and sensitivity labels. Text, titles and table cells can contain **SMCL markup** as in Stata graphs: `R{sup:2}`, `{it:P} < 0.001`, `HR{sub:adj}`, `{&beta}`. Anything `docx` does not define is passed straight to `putdocx`, so you can mix `docx …` and plain `putdocx` commands freely.
 
 ## Features
 
@@ -11,10 +11,11 @@
 - **Standardised headings** – `docx title` and `docx subtitle` give uniform section and subsection headings.
 - **Table of contents with internal links** – `docx starttoc` inserts a TOC; each heading added with the `toc` option gets a TOC line that links to it.
 - **Zebra-shaded tables** – `docx tableshader` shades the header rows and every other body row of a `putdocx` table, and detects the number of header rows itself.
+- **SMCL markup** – bold, italic, underline, superscript, subscript, Greek letters and symbols in `docx text`, titles, TOC lines, table cells, and the cells of `data()`, `matrix()`, `etable` and `collect` tables (for example from variable labels). Applied in memory: a plain `putdocx save` gives the same file.
 - **Checkpoints** – `docx checkpoint` writes the document to disk without closing it, so you can look at intermediate output and keep editing.
-- **Never overwrite old output** – `docx save` adds a running number to the file name (`report1.docx`, `report2.docx`, …).
-- **Sensitivity labels** – `docx label` (or `docxlabel` on its own) copies a Microsoft Purview sensitivity label from an already-labelled file, so Word opens the Stata output as labelled and editable instead of read-only. `docx save, securitylabel()` does this as part of saving.
-- **`putdocx` pass-through** – `docx pagebreak`, `docx table …`, `docx image …`, `docx text …` and so on go to `putdocx` unchanged.
+- **Never overwrite old output** – `docx save, path() filestub()` adds a running number to the file name (`report1.docx`, `report2.docx`, …); `docx save filename` saves to an exact name, like `putdocx save`.
+- **Sensitivity labels** – `docx label` (or `docxlabel` on its own) copies a Microsoft Purview sensitivity label from an already-labelled file, so Word opens the Stata output as labelled and editable instead of read-only. `docx save, senslabel()` (abbreviation `sens()`) does this as part of saving.
+- **`putdocx` pass-through** – `docx pagebreak`, `docx image …`, `docx textblock …` and so on go to `putdocx` unchanged. `docx text`, `docx table` and `docx collect` take the same syntax as their `putdocx` counterparts and add the markup.
 
 ## Requirements
 
@@ -52,13 +53,15 @@ docx pagebreak
 * --- body ------------------------------------------------------------------
 docx title, text(1 Baseline characteristics) toc page(3)
 docx subtitle, text(1.1 Study population) toc page(3)
+docx paragraph
+docx text "Adjusted {bf:HR}{sub:adj} = 0.82, R{sup:2} = 0.31, {it:P} {&lt} 0.001"
 
 putdocx textblock begin, indent(left,0.5)
 Text to be added to the paragraph...
 putdocx textblock end
 
 sysuse auto, clear
-putdocx table t1 = data(make price mpg) in 1/10, varnames headerrow(1)
+docx table t1 = data(make price mpg) in 1/10, varnames headerrow(1)
 docx tableshader, tbl(t1)
 
 docx subtitle, text(1.2 Outcomes) toc page(4)
@@ -66,7 +69,7 @@ docx subtitle, text(1.2 Outcomes) toc page(4)
 * --- intermediate copy, then final save with a sensitivity label -----------
 docx checkpoint, name("C:/Project1/Results/draft.docx") replace
 docx save, path("C:/Project1/Results") filestub("report") ///
-    securitylabel("H:/templates/labelled.docx")
+    senslabel("H:/templates/labelled.docx")
 display "Saved to `r(fname)'"
 ```
 
@@ -83,15 +86,62 @@ Subcommand names are not case-sensitive.
 | `starttoc` `[, nopage]` | Inserts a table of contents at the current position. `nopage` leaves out the "Page" column heading. Must come **before** any `title`/`subtitle` that uses `toc`. |
 | `title, text()` `[toc page(#)]` | Section heading: left-aligned, Arial 13, bold. `toc` adds a linked line to the table of contents; `page(#)` writes that page number in the TOC. |
 | `subtitle, text()` `[toc page(#) indentation(#)]` | Subsection heading: left-aligned, Arial 11, bold. `indentation(#)` sets how far its TOC line is indented (default 1). |
+| `text "text"` \| `(exp)` `[, options]` | Text with SMCL markup in the current paragraph. Same syntax and options as `putdocx text`; `bold`, `italic`, `underline[()]` and `script()` act as if they enclosed the whole text. Numeric expressions and `nformat()` go to `putdocx text` unchanged. |
+| `table name(i,j) = "text"` \| `(exp)` `[, options]` | Cell text with SMCL markup; cell options (`colspan()`, `halign()`, `shading()`, …) are applied once, font options to every run. |
+| `table name = data()`\|`matrix()`\|`etable`\|`mata()` `[, options]` | `putdocx table`, then the cells whose text has markup are rewritten. Any other `docx table` form goes to `putdocx table` unchanged. |
+| `collect` `[, options]` | `putdocx collect`, then the cells whose text has markup are rewritten. |
 | `paragraph` | New paragraph in the body style: left-aligned, 0.5-inch left indent, Arial 11. |
 | `emptylines, lines(#)` | Adds `#` line breaks to the current paragraph. |
 | `tableshader, tbl(name)` `[headerrow(#) title notes color1() color2()]` | Shades the header rows of table `name` in `color1` and every other body row in `color2` (defaults `navajowhite` and `antiquewhite`; same format as `shading()` in `putdocx table`). The number of header rows is read from the table unless `headerrow(#)` is given. Use `title` / `notes` when the first / last row holds a table title / notes that should not be shaded. |
 | `checkpoint, name()` `[replace]` | Writes the current document to `name` and keeps it open for further editing. |
-| `save, path() filestub()` `[securitylabel() rc]` | Saves the document as `path/filestubN.docx`, where `N` is the first number not yet used, and closes it. `securitylabel(file)` copies the label of a labelled file into the new one; `rc` shows the output of that step. For a fixed, unnumbered file name use `putdocx save` instead. |
+| `save filename` `[, putdocx save options senslabel() rc]` | Saves to exactly `filename` (`.docx` added if there is no extension) and closes the document. Other options go to `putdocx save`. |
+| `save, path() filestub()` `[senslabel() rc]` | Saves the document as `path/filestubN.docx`, where `N` is the first number not yet used, and closes it. `senslabel(file)` copies the label of a labelled file into the new one; `rc` shows the output of that step. |
 | `label` *target* `[, from() saving() replace]` | Copies or reports a sensitivity label – the same as `docxlabel`, see below. |
 | *anything else* | Passed unchanged to `putdocx`. |
 
 Paths and file names in `path()`, `filestub()` and `name()` should be in double quotes (or compound double quotes).
+
+## SMCL markup
+
+The markup is the one of Stata graph text (`help graph_text`):
+
+| Markup | Result |
+|---|---|
+| `{bf:text}` | bold |
+| `{it:text}` | italic |
+| `{ul:text}` | underline |
+| `{sup:text}`, `{superscript:text}` | superscript |
+| `{sub:text}`, `{subscript:text}` | subscript |
+| `{c -(}`, `{c )-}` | literal `{` and `}` |
+| `{&name}` | symbol: all 148 names of `help graph_text`, e.g. `{&alpha}` α, `{&Delta}` Δ, `{&ge}` ≥, `{&le}` ≤, `{&plusminus}` ±, `{&chi}` χ, `{&degree}` ° |
+
+- Directives nest: `{bf:R{sup:2}}`, `HR{sub:{it:adj}}`. Superscript and subscript cannot be combined in Word; the innermost wins.
+- Names are case-sensitive and need the colon form; the toggle forms `{bf}…{sf}` are not supported.
+- Unknown directives and unbalanced braces stay as literal text, with a note. Text is never dropped.
+- Text without markup gives exactly the same output as the `putdocx` command.
+- Markup is applied in what `docx` writes: `docx text`, the `text()` of `maintitle`, `author`, `title`, `subtitle` (and their TOC lines), `docx table`, `docx collect`. Plain `putdocx` commands and `putdocx textblock` are not changed: `docx textblock` is passed to `putdocx textblock` unchanged, and the block must be ended with `putdocx textblock end`, not `docx textblock end`.
+
+```stata
+docx title, text(2 Effect of {it:x} on {&beta}{sub:2}) toc
+docx paragraph
+docx text (" (n {&ge} " + string(_N) + ")"), linebreak
+docx table t = (2,2), border(all)
+docx table t(1,1) = "{&chi}{sup:2}", bold halign(center)
+
+sysuse auto, clear
+label variable weight "Weight ({it:lb})"
+regress price weight mpg
+etable
+docx collect
+```
+
+Limitations:
+
+- **Tables filled by `putdocx`** (`data()`, `matrix()`, `etable`, `mata()`, `collect`): only cells with one paragraph of plain text are rewritten; others are left as they are and listed in a note. A rewritten cell keeps its cell properties (borders, vertical alignment, shading, merges), its horizontal alignment, and the font, size, colour, bold/italic/underline and run shading of its first run; other paragraph formatting (spacing, indentation) is reset to the `putdocx` default. `docx` saves a temporary copy of the document in `c(tmpdir)` to find these cells.
+- **Links in cells**: `putdocx` drops the format of linked runs in table cells. In TOC lines and cells with `bookmarklink()`/`hyperlink()`, only the parts without markup format are clickable; if the whole text is formatted, the link is kept and the format lost.
+- `docx table name = etable` (like `putdocx table = etable`) needs the estimation results displayed just before; any `putdocx`/`docx` command in between gives error 111. Replay the estimation command first.
+- A later native `putdocx table name(i,j) = …` writes its text as it is; use `docx table` for cells with markup.
+- `char(10)` is passed through as in `putdocx` (Word shows a space); use `linebreak`. A directive cannot span a line break or cell boundary.
 
 ## Sensitivity labels: `docx label` / `docxlabel`
 
@@ -134,7 +184,7 @@ Limitations: only the label metadata is copied – visual markings that a label 
 - **`docx begin` discards any unsaved document** that is open in `putdocx`.
 - **Automatic header-row detection** in `tableshader` uses the repeating-header-row flags that `putdocx table …, headerrow(#)` writes. For tables made without `headerrow()`, give `docx tableshader, … headerrow(#)`.
 - `checkpoint` and the header-row detection use undocumented internals of Stata's `putdocx`; they may need updating in future Stata versions.
-- Heading and title text goes inside `text()`; avoid double quotes within the text.
+- Heading and title text goes inside `text()`; one pair of outer quotes is removed, so `text(My title)` and `text("My title")` are the same. Avoid double quotes within the text.
 
 ## Repository contents
 
@@ -147,3 +197,9 @@ Limitations: only the label metadata is copied – visual markings that a label 
 ## Help
 
 After installation, type `help docx` and `help docxlabel` in Stata.
+
+## AI disclosure
+
+The SMCL markup support (version 1.3.0) was developed using substantial work from Claude AI (Anthropic), with human supervision.
+
+Barna Szabó-Söderberg, Karolinska Institutet

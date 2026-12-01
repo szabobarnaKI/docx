@@ -1,12 +1,17 @@
 {smcl}
-{* *! version 1.1.0  24nov2026}{...}
+{* *! version 1.3.0  01dec2026}{...}
 {findalias asfradohelp}{...}
 {vieweralsosee "" "--"}{...}
 {vieweralsosee "[RPT] putdocx" "help putdocx"}{...}
+{vieweralsosee "[G-4] text" "help graph_text"}{...}
 {vieweralsosee "docxlabel" "help docxlabel"}{...}
 {viewerjumpto "Syntax" "docx##syntax"}{...}
 {viewerjumpto "Description" "docx##description"}{...}
-{viewerjumpto "Example" "docx##example"}{...}
+{viewerjumpto "SMCL markup" "docx##smcl"}{...}
+{viewerjumpto "Limitations" "docx##limits"}{...}
+{viewerjumpto "Examples" "docx##example"}{...}
+{viewerjumpto "Stored results" "docx##results"}{...}
+{viewerjumpto "Author" "docx##author"}{...}
 {title:Title}
 
 {phang}
@@ -21,6 +26,26 @@
 [{it:docx_spec}]
 [{cmd:,} {it:options}]
 
+{p 8 17 2}
+{cmd:docx text} {cmd:"}{it:text}{cmd:"} | {cmd:(}{it:exp}{cmd:)}
+[{cmd:,} {it:{help putdocx paragraph:putdocx text options}}]
+
+{p 8 17 2}
+{cmd:docx table} {it:tablename}{cmd:(}{it:i}{cmd:,}{it:j}{cmd:)} {cmd:=} {cmd:"}{it:text}{cmd:"} | {cmd:(}{it:exp}{cmd:)}
+[{cmd:,} {it:{help putdocx table:cell options}}]
+
+{p 8 17 2}
+{cmd:docx table} {it:tablename} {cmd:=} {it:content}
+[{cmd:,} {it:{help putdocx table:table options}}]
+
+{p 8 17 2}
+{cmd:docx collect}
+[{cmd:,} {it:{help putdocx collect:putdocx collect options}}]
+
+{pstd}
+{it:text} in the forms above, and in {opt text()} of {cmd:maintitle}, {cmd:author}, {cmd:title} and {cmd:subtitle},
+may contain {help docx##smcl:SMCL markup} such as {cmd:R{c -(}sup:2{c )-}} or {cmd:{c -(}it:P{c )-} < 0.001}.
+
 {synoptset 23 tabbed}{...}
 {synopthdr}
 {synoptline}
@@ -29,40 +54,52 @@
 {synopt:{opt start}}See {cmd:begin}{p_end}
 {synopt:{opt open}}See {cmd:begin}{p_end}
 {synopt:{opt maintitle}}Adds the specified text as main title to the current page.{p_end}
-{synopt:{opt date}}Adds the current date.{p_end}
+{synopt:{opt date}}Adds the current date in ISO format (YYYY-MM-DD).{p_end}
 {synopt:{opt author}}Adds the author name.{p_end}
 {synopt:{opt starttoc}}Adds table of contents at the current point, with within-document links to titles and subtitles. Table of contents needs to be "started" before calling {cmd:docx title} and {cmd:docx subtitle}.{p_end}
 {synopt:{opt title}}Inserts the specified text as a title.{p_end}
 {synopt:{opt subtitle}}Inserts the specified text as a subtitle.{p_end}
-{synopt:{opt paragraph}}Start a new paragraph with default settings ({it:halign(left) indent(left,0.5) font("`Arial'", 11)}).{p_end}
+{synopt:{opt text}}Adds text with SMCL markup to the current paragraph; same syntax and options as {help putdocx text}.{p_end}
+{synopt:{opt table}}Same syntax as {help putdocx table}; SMCL markup in cell text and in the cells of tables filled from {cmd:data()}, {cmd:matrix()}, {cmd:etable} or {cmd:mata()}.{p_end}
+{synopt:{opt collect}}Same as {help putdocx collect}; SMCL markup in the cells (for example in variable labels) is applied.{p_end}
+{synopt:{opt paragraph}}Start a new paragraph with default settings ({it:halign(left) indent(left,0.5) font("Arial", 11)}).{p_end}
 {synopt:{opt emptylines}}Adds empty lines.{p_end}
 {synopt:{opt tableshader}}Shades every other line in a table, to improve readability.{p_end}
 {synopt:{opt checkpoint}}Stores the document as docx file, but without closing the putdocx session. Thus, you can continue to edit the docx document in memory.{p_end}
-{synopt:{opt save}}Stores the document as docx file, and closes the in-memory docx document. {cmd:docx} creates unique, numbered file names for the output. If 
-you want to have a specific, non-numbered file name, use {help putdocx save} instead.{p_end}
+{synopt:{opt save}}Stores the document as docx file, and closes the in-memory docx document. Two forms: {cmd:docx save} {it:filename} [{cmd:,} {it:putdocx save options}]
+saves to exactly {it:filename}, like {help putdocx save}; {cmd:docx save, path() filestub()} creates unique, numbered file names. Both forms accept {opt senslabel()} and {opt rc}.{p_end}
 {synopt:{opt label}}Copies (or reports) a Microsoft Purview sensitivity label; {cmd:docx label} {it:...} is the same as {helpb docxlabel} {it:...}.{p_end}
 {synopt:{it:everything else}}What is not defined above is passed forward to {cmd:putdocx} without change, thus {cmd:docx} acts as an abbreviation to {cmd:putdocx}.{p_end}
 {synoptline}
 {syntab:maintitle options}
-{synopt:{opt text(string)}}The text to be added as main title. By default, this starts a new paragraph.{p_end}
+{synopt:{opt text(string)}}The text to be added as main title, with SMCL markup. One pair of outer quotes is removed. By default, this starts a new paragraph.{p_end}
 {synopt:{opt newline}}Continue the last paragraph in a new line, without starting a new paragraph. Recommended if the main title needs to have multiple rows.{p_end}
 
 {syntab:author options}
-{synopt:{opt text(string)}}The text to be added as author name.{p_end}
+{synopt:{opt text(string)}}The text to be added as author name, with SMCL markup. One pair of outer quotes is removed.{p_end}
 
 {syntab:starttoc options}
 {synopt:{opt nopage}}Do not fill the page column title in the table of contents. If you add titles and subtitles and specify page numbers, these will still appear in the table of contents.{p_end}
 
 {syntab:title options}
-{synopt:{opt text(string)}}The text to be added as section title.{p_end}
+{synopt:{opt text(string)}}The text to be added as section title, with SMCL markup. One pair of outer quotes is removed.{p_end}
 {synopt:{opt toc}}Add the current title to the table of contents.{p_end}
 {synopt:{opt page:number(#)}}Add the specified number as page number to the table of contents. Page number needs to be specified manually (at least up to Stata version 19.0).{p_end}
 
 {syntab:subtitle options}
-{synopt:{opt text(string)}}The text to be added as section subtitle.{p_end}
+{synopt:{opt text(string)}}The text to be added as section subtitle, with SMCL markup. One pair of outer quotes is removed.{p_end}
 {synopt:{opt toc}}Add the current title to the table of contents.{p_end}
 {synopt:{opt page:number(#)}}Add the specified number as page number to the table of contents. Page number needs to be specified manually (at least up to Stata version 19.0).{p_end}
 {synopt:{opt indentation(#)}}In the table of contents, use extra indentation. # must be a nonnegative integer.{p_end}
+
+{syntab:text options}
+{synopt:{it:putdocx text options}}All options of {help putdocx text}. {opt bold}, {opt italic}, {opt underline}[{cmd:()}] and {opt script()} act as if the whole text were enclosed in the matching markup.{p_end}
+{synopt:{opt bookmark()}}Goes on the first run of the text.{p_end}
+{synopt:{opt linebreak}[{cmd:(}{it:#}{cmd:)}]}Goes on the last run of the text.{p_end}
+{synopt:{opt trim}}Removes leading and trailing blanks of the whole text.{p_end}
+
+{syntab:table options}
+{synopt:{it:putdocx table options}}All options of {help putdocx table}. In a cell ({it:tablename}{cmd:(}{it:i}{cmd:,}{it:j}{cmd:)} {cmd:=} ...), cell options such as {opt colspan()}, {opt halign()} or {opt shading()} are applied once, and font options to every run of the text.{p_end}
 
 {syntab:emptylines options}
 {synopt:{opt lines(#)}}The number of empty lines to be added.{p_end}
@@ -80,11 +117,13 @@ you want to have a specific, non-numbered file name, use {help putdocx save} ins
 {synopt:{opt replace}}Allow to overwrite an existing file.{p_end}
 
 {syntab:save options}
+{synopt:{it:filename}}Path and name of the file to be created, as in {help putdocx save}; {cmd:.docx} is added if there is no extension. Names with spaces must be in double quotes. Not allowed together 
+with {opt path()} and {opt filestub()}. {opt replace} and {opt append}{cmd:[(}{it:...}{cmd:)]} are available only with {it:filename}: all other options are passed to {help putdocx save} unchanged.{p_end}
 {synopt:{opt path(string)}}The path of the document to be created. The path needs to be enclosed in quotes or compound double quotes.{p_end}
-{synopt:{opt filestub(string)}}The stub name for the output file. {cmd:docx save} automatically adds a rolling number to the file name and avoids overwriting old 
+{synopt:{opt filestub(string)}}The stub name for the output file. {cmd:docx save} automatically adds a rolling number to the file name and avoids overwriting old
 files. The filestub needs to be enclosed in quotes or compound double quotes.{p_end}
-{synopt:{opt sec:uritylabel(string)}}The path and name of a document that is saved with a security label, that needs to be cloned into the new docx.{p_end}
-{synopt:{opt rc}}Display the return information from the security label copying subcommand.{p_end}
+{synopt:{opt sens:label(string)}}The path and name of a document that is saved with a sensitivity label, that needs to be cloned into the new docx.{p_end}
+{synopt:{opt rc}}Display the return information from the sensitivity label copying subcommand.{p_end}
 
 {syntab:label options}
 {synopt:{it:target}}The file to be labelled (or queried, without {opt from()}). Names with spaces must be in double quotes.{p_end}
@@ -98,56 +137,140 @@ files. The filestub needs to be enclosed in quotes or compound double quotes.{p_
 {title:Description}
 
 {pstd}
-{cmd:docx} simplifies the generation of output files in docx format. On top of simplified commands and standardized text format, 
-it allows to add a table of contents that is updated automatically when calling {cmd:docx title} or {cmd:docx subtitle}. Currently (in Stata 19.0), 
-page numbers need to be defined manually, but the TOC is created by default with internal links to each section of the 
-document. {cmd:docx} also allows to copy a security label from an existing docx file to the one created by Stata.
+{cmd:docx} simplifies the generation of output files in docx format. On top of simplified commands and standardized text format,
+it allows to add a table of contents that is updated automatically when calling {cmd:docx title} or {cmd:docx subtitle}. Currently (in Stata 19.0),
+page numbers need to be defined manually, but the TOC is created by default with internal links to each section of the
+document. {cmd:docx} also allows to copy a sensitivity label from an existing docx file to the one created by Stata.
 
 {pstd}
-The security label is copied by {helpb docxlabel}, which is part of this package. It can be called as {cmd:docx label}
+Text written by {cmd:docx} may contain SMCL markup, as in Stata graphs: bold, italic, underline, superscript, subscript,
+Greek letters and other symbols. The markup is applied in the document in memory, so the file saved by {cmd:docx save}
+or by a plain {cmd:putdocx save} is the same.
+
+{pstd}
+The sensitivity label is copied by {helpb docxlabel}, which is part of this package. It can be called as {cmd:docx label}
 or on its own as {cmd:docxlabel}, also for .docx files not created by {cmd:docx}.
 
 
+{marker smcl}{...}
+{title:SMCL markup}
+
+{pstd}
+The markup follows the SMCL of graph text (see {help graph_text}):
+
+{p2colset 9 36 38 2}{...}
+{p2col:Markup}Result in Word{p_end}
+{p2line}
+{p2col:{cmd:{c -(}bf:}{it:text}{cmd:{c )-}}}bold{p_end}
+{p2col:{cmd:{c -(}it:}{it:text}{cmd:{c )-}}}italic{p_end}
+{p2col:{cmd:{c -(}ul:}{it:text}{cmd:{c )-}}}underline{p_end}
+{p2col:{cmd:{c -(}sup:}{it:text}{cmd:{c )-}}}superscript (also {cmd:{c -(}superscript:}{it:text}{cmd:{c )-}}){p_end}
+{p2col:{cmd:{c -(}sub:}{it:text}{cmd:{c )-}}}subscript (also {cmd:{c -(}subscript:}{it:text}{cmd:{c )-}}){p_end}
+{p2col:{cmd:{c -(}c -({c )-}}, {cmd:{c -(}c )-{c )-}}}literal {cmd:{c -(}} and {cmd:{c )-}}{p_end}
+{p2col:{cmd:{c -(}&}{it:name}{cmd:{c )-}}}symbol, for example {cmd:{c -(}&alpha{c )-}} (α), {cmd:{c -(}&Delta{c )-}} (Δ), {cmd:{c -(}&ge{c )-}} (≥), {cmd:{c -(}&le{c )-}} (≤), {cmd:{c -(}&plusminus{c )-}} (±), {cmd:{c -(}&chi{c )-}} (χ), {cmd:{c -(}&degree{c )-}} (°){p_end}
+{p2line}
+{p2colreset}{...}
+
+{pstd}
+All 148 symbol names listed in {help graph_text} are supported (Greek letters and mathematical and other symbols); they are written as Unicode characters.
+
+{pstd}
+Rules:
+
+{phang2}o{space 2}Directives nest, for example {cmd:HR{c -(}sub:{c -(}it:adj{c )-}{c )-}} or {cmd:{c -(}bf:R{c -(}sup:2{c )-}{c )-}}.
+Superscript and subscript cannot be combined in Word; the innermost one is used.{p_end}
+{phang2}o{space 2}Directive names are case-sensitive and need the colon form ({cmd:{c -(}bf:}...{cmd:{c )-}});
+the toggle forms {cmd:{c -(}bf{c )-}}...{cmd:{c -(}sf{c )-}} of other SMCL contexts are not supported.{p_end}
+{phang2}o{space 2}Unknown directives and unbalanced braces are kept as literal text, and a note is displayed. Text is never dropped.{p_end}
+{phang2}o{space 2}Text without any recognised directive gives exactly the same output as {cmd:putdocx text} or {cmd:putdocx table}.{p_end}
+{phang2}o{space 2}{opt bold}, {opt italic}, {opt underline}[{cmd:()}] and {opt script()} given as options act as if the whole text were enclosed in that markup:
+{cmd:docx text "R{c -(}sup:2{c )-}", bold} gives a bold R and a bold superscript 2. Markup inside the text wins:
+with {cmd:script(sub)}, a {cmd:{c -(}sup:}...{cmd:{c )-}} part is still superscript, and with {cmd:underline(double)}, a {cmd:{c -(}ul:}...{cmd:{c )-}} part has a single underline.{p_end}
+{phang2}o{space 2}A numeric expression, or a string expression with {opt nformat()}, is passed to {cmd:putdocx} unchanged.{p_end}
+{phang2}o{space 2}Text may contain double quotes, backticks, {cmd:$} and Unicode characters; give such text as an expression, for example {cmd:docx text (`"He said "hi""')}, or in compound double quotes.{p_end}
+
+{pstd}
+Where markup is applied:
+
+{phang2}o{space 2}{cmd:docx text}, and the {opt text()} of {cmd:maintitle}, {cmd:author}, {cmd:title} and {cmd:subtitle}, including their lines in the table of contents.{p_end}
+{phang2}o{space 2}{cmd:docx table} {it:tablename}{cmd:(}{it:i}{cmd:,}{it:j}{cmd:)} {cmd:=} ...: the cell text.{p_end}
+{phang2}o{space 2}{cmd:docx table} {it:tablename} {cmd:=} {cmd:data()}, {cmd:matrix()}, {cmd:etable} or {cmd:mata()}, and {cmd:docx collect}:
+right after {cmd:putdocx} has created the table, {cmd:docx} finds the cells whose text has markup and rewrites them.
+Cells without markup are not changed. Not done for {cmd:= (}{it:r}{cmd:,}{it:c}{cmd:)} (empty table) and for tables with {opt memtable}, {opt toheader()} or {opt tofooter()}.{p_end}
+
+{pstd}
+Markup is not applied in text written by {cmd:putdocx} commands directly ({cmd:putdocx text}, {cmd:putdocx table}, {cmd:putdocx collect}),
+nor in {cmd:putdocx textblock} ({cmd:docx textblock} is passed to {cmd:putdocx textblock} unchanged, and the textblock has to be ended by {cmd:putdocx textblock end}, not by {cmd:docx textblock end}).
+
+
+{marker limits}{...}
+{title:Limitations}
+
+{phang2}o{space 2}{it:Tables filled by putdocx} ({cmd:data()}, {cmd:matrix()}, {cmd:etable}, {cmd:mata()}, {cmd:docx collect}):
+only cells holding one paragraph of plain text are rewritten; cells with several paragraphs, line breaks, tabs, fields or other content are left as they are, and a note lists them.
+A rewritten cell keeps its cell properties (borders, vertical alignment, cell shading, merged cells), its horizontal alignment,
+and the font, size, colour, bold, italic, underline and run shading of its first run.
+Other paragraph formatting of the cell (spacing, indentation) is reset to the {cmd:putdocx} default.{p_end}
+{phang2}o{space 2}{cmd:docx table} and {cmd:docx collect} save a temporary copy of the document in {cmd:c(tmpdir)} and read it back, so they take longer than the {cmd:putdocx} commands for large documents.{p_end}
+{phang2}o{space 2}{it:Links in cells}: {cmd:putdocx} drops the run formatting of linked text in table cells.
+In TOC lines and in cells with {opt bookmarklink()} or {opt hyperlink()}, only the parts of the text without markup formatting are clickable; the formatted parts keep their format.
+If the whole text is formatted, the link is kept and the formatting is lost.{p_end}
+{phang2}o{space 2}A later {cmd:putdocx table} {it:tablename}{cmd:(}{it:i}{cmd:,}{it:j}{cmd:) =} ... writes its text as it is; use {cmd:docx table} for cells that contain markup.{p_end}
+{phang2}o{space 2}{cmd:docx table} {it:tablename} {cmd:= etable} (as {cmd:putdocx table = etable}) needs the estimation results displayed immediately before:
+any {cmd:putdocx} or {cmd:docx} command in between gives error 111. Replay the estimation command (for example {cmd:regress} without arguments) just before it.{p_end}
+{phang2}o{space 2}Line breaks: as in {cmd:putdocx}, {cmd:char(10)} in text is written as it is, and Word shows a space. Use {opt linebreak} to start a new line.
+A directive cannot span a line break or a cell boundary.{p_end}
+{phang2}o{space 2}A variable label with {cmd:char(10)} makes {cmd:putdocx collect} fail (error 132); this is a {cmd:putdocx} limitation.{p_end}
+
+
 {marker example}{...}
-{title:Example}
+{title:Examples}
+
+{pstd}Report skeleton{p_end}
 
 {phang}{cmd:. docx open}{p_end}
-
 {phang}{cmd:. docx paragraph}{p_end}
-
 {phang}{cmd:. docx emptylines, lines(14)}{p_end}
-
 {phang}{cmd:. docx maintitle, text(This is the main title)}{p_end}
-
 {phang}{cmd:. docx date}{p_end}
-
 {phang}{cmd:. docx author, text(This is the author's name)}{p_end}
-
 {phang}{cmd:. docx pagebreak}{p_end}
-
 {phang}{cmd:. docx starttoc}{p_end}
-
 {phang}{cmd:. docx pagebreak}{p_end}
-
 {phang}{cmd:. docx title, text(1 Caption number one) toc}{p_end}
-
 {phang}{cmd:. docx subtitle, text(1.1 First subsection) toc}{p_end}
-
 {phang}{cmd:. putdocx textblock begin, indent(left,0.5)}{p_end}
-
 {phang}{cmd:.} {it:Text to be added to the paragraph...}{p_end}
-
 {phang}{cmd:. putdocx textblock end}{p_end}
-
 {phang}{cmd:. docx subtitle, text(1.2 Second subsection) toc}{p_end}
-
 {phang}{cmd:. docx save, path("C:/Project1/Results") filestub("output")}{p_end}
 
-{phang}{cmd:. docx label "C:/Project1/Results/output1.docx", from("H:/templates/labelled.docx")}{p_end}
+{pstd}SMCL markup{p_end}
 
+{phang}{cmd:. docx title, text(2 Effect of {c -(}it:x{c )-} on {c -(}&beta{c )-}{c -(}sub:2{c )-}) toc}{p_end}
+{phang}{cmd:. docx paragraph}{p_end}
+{phang}{cmd:. docx text "Adjusted {c -(}bf:HR{c )-}{c -(}sub:adj{c )-} = 0.82, R{c -(}sup:2{c )-} = 0.31, {c -(}it:P{c )-} {c -(}&lt{c )-} 0.001"}{p_end}
+{phang}{cmd:. docx text (" (n {c -(}&ge{c )-} " + string(_N) + ")"), linebreak}{p_end}
+{phang}{cmd:. docx table t = (2,2), border(all)}{p_end}
+{phang}{cmd:. docx table t(1,1) = "{c -(}&chi{c )-}{c -(}sup:2{c )-}", bold halign(center)}{p_end}
+
+{pstd}Markup in variable labels, applied in an {cmd:etable} table{p_end}
+
+{phang}{cmd:. sysuse auto, clear}{p_end}
+{phang}{cmd:. label variable weight "Weight ({c -(}it:lb{c )-})"}{p_end}
+{phang}{cmd:. label variable mpg "Mileage{c -(}sup:2{c )-}"}{p_end}
+{phang}{cmd:. regress price weight mpg}{p_end}
+{phang}{cmd:. etable}{p_end}
+{phang}{cmd:. docx collect}{p_end}
+
+{pstd}Saving{p_end}
+
+{phang}{cmd:. docx save "C:/Project1/Results/report.docx", replace senslabel("H:/templates/labelled.docx")}{p_end}
+{phang}{cmd:. docx label "C:/Project1/Results/output1.docx", from("H:/templates/labelled.docx")}{p_end}
 {phang}{cmd:. docx label "C:/Project1/Results/output1.docx"}{p_end}
 
 
+{marker results}{...}
 {title:Stored results}
 
 {pstd}{cmd:docx save} stores {cmd:r(fname)}, the full name of the saved file.{p_end}
@@ -155,3 +278,20 @@ or on its own as {cmd:docxlabel}, also for .docx files not created by {cmd:docx}
 {pstd}{cmd:docx tableshader} stores {cmd:r(tablename)}, {cmd:r(title)} and {cmd:r(notes)} (yes/no), and the scalar {cmd:r(header_rows)}.{p_end}
 
 {pstd}{cmd:docx label} stores the results of {helpb docxlabel}.{p_end}
+
+
+{title:AI disclosure}
+
+{pstd}
+The SMCL markup support (version 1.3.0) was developed using substantial work from Claude AI (Anthropic), with human supervision.
+{p_end}
+
+
+{marker author}{...}
+{title:Author}
+
+{pstd}
+Barna Szabó-Söderberg{break}
+{it:Karolinska Institutet}{break}
+Source and issues: {browse "https://github.com/szabobarnaKI/docx"}
+{p_end}

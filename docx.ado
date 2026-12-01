@@ -1,4 +1,4 @@
-*! version 1.1.0  24nov2026
+*! version 1.3.0  01dec2026 (SMCL markup in docx text, titles, TOC, docx table, docx collect; save option senslabel())
 *! docx: extended functions for putdocx; docx label forwards to docxlabel
 //capture program drop docx
 program define docx, rclass
@@ -17,7 +17,8 @@ program define docx, rclass
 		}
 		else if strlower("`1'")=="date" {
 			putdocx paragraph, halign(center) font("Arial", 16)
-			putdocx text ("`c(current_date)'"), nformat(%tcCCYY-NN-DD)
+			// numeric daily date, so nformat() applies (it has no effect on strings)
+			putdocx text (date(c(current_date),"DMY")), nformat(%tdCCYY-NN-DD)
 		}
 	    else if inlist(strlower("`1'"),"author,","author") {
 		    main_author `0'
@@ -59,9 +60,32 @@ program define docx, rclass
 			docxlabel `rest'
 			return add
 		}
+		else if strlower("`subcmd'")=="text" {
+			// SMCL markup in text (plain putdocx text stays available as putdocx text)
+			docx_text_cmd `macval(0)'
+		}
+		else if strlower("`subcmd'")=="table" {
+			// putdocx table syntax; SMCL markup in cell text (tbl(i,j) = ...) and
+			// in the cells of tables created by docx table
+			docx_table_cmd `macval(0)'
+		}
+		else if strlower("`subcmd'")=="collect" {
+			// putdocx collect; SMCL markup in the cells is applied at once
+			docx_collect_cmd `macval(0)'
+		}
+		else if inlist("`1'","_smclargs","_smclunq","_smclplan","_smclcargs","_smclcplan") {
+			// internal: phase 2/3 test hooks
+			smcl_text_test `0'
+			return add
+		}
+		else if "`1'"=="_smclparse" {
+			// internal: parser test hook (docx _smclparse <strscalar>, stub(name))
+			smcl_parse_test `0'
+			return add
+		}
 		else putdocx `0'
 	}
-	else display "{txt}Error. Type of action not defined.{break}Define {it:open}, {it:maintitle}, {it:author}, {it:date}, {it:title}, {it:subtitle}, {it:paragraph}, {it:emptylines}, {it:starttoc}, {it:tableshader}, {it:checkpoint}, {it:save} or {it:label}. You can also use docx with putdocx options."
+	else display "{txt}Error. Type of action not defined.{break}Define {it:open}, {it:maintitle}, {it:author}, {it:date}, {it:text}, {it:table}, {it:collect}, {it:title}, {it:subtitle}, {it:paragraph}, {it:emptylines}, {it:starttoc}, {it:tableshader}, {it:checkpoint}, {it:save} or {it:label}. You can also use docx with putdocx options."
 end
 
 program define main_title
@@ -72,25 +96,54 @@ program define main_title
 	else {
 		putdocx text (""), linebreak(1)
 	}
-	putdocx text ("`text'"), italic
+	tempname sc
+	mata: st_strscalar(st_local("sc"), _docx_unquote(st_local("text")))
+	smcl_putruns `sc', italic
+	scalar drop `sc'
 end
 
 program define save_docx, rclass
-	syntax anything, path(string) filestub(string) [SECuritylabel(string) rc]
-	// stop logging the docx output, save as a numbered log-file
-	// first, find the next number to save the log to
-	local x=1
-	while fileexists("`path'/`filestub'`x'.docx") {
-		local x=`x'+1
+	// two forms:
+	//   docx save filename [, replace append[()] <other putdocx save options> SENSlabel() rc]
+	//   docx save, path() filestub() [SENSlabel() rc]  (numbered: stub1.docx, stub2.docx, ...)
+	syntax anything(everything) [, path(string) filestub(string) SENSlabel(string) rc *]
+	gettoken sub fname : anything
+	local fname = strtrim(`"`fname'"')
+	if `"`fname'"' != "" {
+		if `"`path'`filestub'"' != "" {
+			display as error "specify either a filename or path() and filestub(), not both"
+			exit 198
+		}
+		// strip one pair of outer quotes (plain or compound)
+		local fname `fname'
+		if `"`options'"' != "" local saveopts `", `options'"'
+		putdocx save `"`fname'"' `saveopts'
+		// putdocx assumes .docx when no extension is given
+		mata: st_local("fname", st_local("fname") + (pathsuffix(st_local("fname")) == "" ? ".docx" : ""))
 	}
-	// save the file
-	putdocx save "`path'/`filestub'`x'.docx"
+	else {
+		if `"`path'"' == "" | `"`filestub'"' == "" {
+			display as error "specify a filename, or both path() and filestub()"
+			exit 198
+		}
+		if `"`options'"' != "" {
+			display as error `"option(s) `options' only allowed with a filename"'
+			exit 198
+		}
+		// find the next free number
+		local x=1
+		while fileexists("`path'/`filestub'`x'.docx") {
+			local x=`x'+1
+		}
+		local fname "`path'/`filestub'`x'.docx"
+		putdocx save "`fname'"
+	}
 	// copy a security label from an example file, if requested
-	if "`securitylabel'"!="" {
-		`=cond("`rc'"=="","quietly","")' docxlabel "`path'/`filestub'`x'.docx", from(`"`securitylabel'"')
+	if `"`senslabel'"'!="" {
+		`=cond("`rc'"=="","quietly","")' docxlabel "`fname'", from(`"`senslabel'"')
 	}
 	// return information
-	return local fname="`path'/`filestub'`x'.docx"
+	return local fname="`fname'"
 end
 
 program define save_checkpoint_docx
@@ -107,7 +160,10 @@ end
 program define main_author
 	syntax anything, text(string asis)
 	putdocx paragraph, halign(center) font("Arial", 16)
-	putdocx text ("`text'"), italic
+	tempname sc
+	mata: st_strscalar(st_local("sc"), _docx_unquote(st_local("text")))
+	smcl_putruns `sc', italic
+	scalar drop `sc'
 end
 
 program define tbl_shader, rclass
@@ -151,26 +207,32 @@ end
 
 program define paragraph_title
 	syntax anything, text(string asis) [toc PAGEnumber(integer -1)]
+	tempname sc
+	mata: st_strscalar(st_local("sc"), _docx_unquote(st_local("text")))
 	if "`toc'"!="" {
 	    //paragraph title needs to be added to table of contents
 		//if pagenumber==-1, no pagenumber shall be entered
-		addtocline, contents(`text') page(`pagenumber') indentation(0)
+		addtocline, csc(`sc') page(`pagenumber') indentation(0)
 		local book_mark="bookmark(toc_bm`=r(toc_row)')"
 	}
 	putdocx paragraph, halign(left) font("Arial", 13)
-	putdocx text ("`text'"), bold `book_mark'
+	smcl_putruns `sc', bold `book_mark'
+	scalar drop `sc'
 end
 
 program define subparagraph_title
 	syntax anything, text(string asis) [toc PAGEnumber(integer -1) indentation(integer 1)]
+	tempname sc
+	mata: st_strscalar(st_local("sc"), _docx_unquote(st_local("text")))
 	if "`toc'"!="" {
 	    //paragraph title needs to be added to table of contents
 		//if pagenumber==-1, no pagenumber shall be entered
-		addtocline, contents(`text') page(`pagenumber') indentation(`indentation')
+		addtocline, csc(`sc') page(`pagenumber') indentation(`indentation')
 		local book_mark="bookmark(toc_bm`=r(toc_row)')"
 	}
 	putdocx paragraph, halign(left) font("Arial", 11)
-	putdocx text ("`text'"), bold `book_mark'
+	smcl_putruns `sc', bold `book_mark'
+	scalar drop `sc'
 end
 
 program define empty_lines
@@ -179,7 +241,8 @@ program define empty_lines
 end
 
 program define addtocline, rclass
-	syntax, contents(string asis) page(integer) indentation(integer)
+	// contents(): literal text; csc(): name of a string scalar with the text (exact)
+	syntax, page(integer) indentation(integer) [contents(string asis) csc(name)]
 	//if page==-1, no pagenumber shall be entered
 	quietly putdocx describe toc
 	local y=r(nrows)
@@ -191,7 +254,11 @@ program define addtocline, rclass
 	if "`page'"!="-1" {
 		putdocx table toc(`y1',`x0')=("`page'"), colspan(2)
 	}
-	putdocx table toc(`y1',`x')=("`contents'"), colspan(`x1') bookmarklink(toc_bm`y1')
+	if "`csc'"!="" {
+		// SMCL runs; bookmarklink() on every run keeps every run linked (P18 P3)
+		smcl_putcell `csc', docxcell(toc(`y1',`x')) docxquiet colspan(`x1') bookmarklink(toc_bm`y1')
+	}
+	else putdocx table toc(`y1',`x')=("`contents'"), colspan(`x1') bookmarklink(toc_bm`y1')
 	return scalar toc_row=`y1'
 end
 
@@ -263,3 +330,1657 @@ program define docx_removedir
 		capture rmdir `path'
 	}
 end
+
+program define docx_text_cmd
+	// docx text "markup" [, putdocx text options]     (also compound-quoted or bare text)
+	// docx text (exp) [, putdocx text options]        (string exp: markup parsed;
+	//                                                   numeric exp or nformat(): putdocx text)
+	tempname sc
+	mata: st_local("kind", strofreal(_docx_text_args(st_local("0"), st_local("sc"))))
+	if `kind'==0 {
+		display as error "docx text: text or (expression) required"
+		exit 198
+	}
+	if `kind'==2 {
+		if `_a_nformat' {
+			putdocx `macval(0)'
+			exit
+		}
+		capture scalar `sc' = `macval(_a_expr)'
+		if _rc {
+			// let putdocx report the error in the expression
+			putdocx `macval(0)'
+			exit
+		}
+		mata: st_local("isnum", strofreal(_docx_isnumsc(st_local("sc"))))
+		if `isnum' {
+			scalar drop `sc'
+			putdocx `macval(0)'
+			exit
+		}
+	}
+	local c
+	if `"`macval(_a_opts)'"' != "" local c ","
+	capture noisily smcl_putruns `sc' `c' `macval(_a_opts)'
+	local rc = _rc
+	capture scalar drop `sc'
+	exit `rc'
+end
+
+program define smcl_putruns
+	// writes string scalar <src> as SMCL runs into the current paragraph;
+	// the options are putdocx text options (bookmark() goes on the first run,
+	// linebreak on the last, trim trims the outer runs, the rest on every run)
+	syntax name(name=src) [, *]
+	tempname r
+	mata: _docx_smcl_plan(st_strscalar(st_local("src")), st_local("options"), st_local("r"))
+	if `"`macval(_smcl_warn)'"' != "" {
+		mata: _docx_smcl_note(st_local("_smcl_warn"))
+	}
+	local rc 0
+	forvalues i = 1/`_smcl_n' {
+		local o `"`macval(_smcl_o`i')'"'
+		if `"`macval(o)'"' != "" local o `", `macval(o)'"'
+		capture noisily putdocx text (`r'`i') `macval(o)'
+		local rc = _rc
+		if `rc' continue, break
+	}
+	mata: _docx_smcl_drop(st_local("r"), `_smcl_n')
+	if `rc' exit `rc'
+end
+
+program define docx_table_cmd
+	// putdocx table syntax:
+	//   docx table tblname = ... [, options]         putdocx table, then the cells
+	//                                                with markup are rewritten
+	//   docx table tblname(i,j) = (exp) [, options]  cell text with SMCL markup (also
+	//                                                "text", compound-quoted or bare);
+	//                                                a number, nformat() or an evaluation
+	//                                                error go to putdocx table unchanged,
+	//                                                and so do = image(...), = table(...)
+	//   any other form (no =): putdocx table unchanged
+	tempname sc
+	mata: st_local("kind", strofreal(_docx_cell_args(st_local("0"), st_local("sc"))))
+	if `kind'==-1 {
+		putdocx `macval(0)'
+		exit
+	}
+	if strpos(`"`_c_target'"', "(")==0 {
+		// a new table; = (r,c) is empty, memtable/toheader/tofooter tables are
+		// not in the document body: nothing to scan
+		capture scalar drop `sc'
+		putdocx `macval(0)'
+		local o = " " + strlower(`"`macval(_a_opts)'"')
+		if `kind'==1 & !strpos(`"`o'"', " memtable") & !strpos(`"`o'"', " tohead") & !strpos(`"`o'"', " tofoot") {
+			docx_smcl_table `_c_target'
+		}
+		exit
+	}
+	if `kind'==0 {
+		display as error "docx table: text or (expression) required after ="
+		exit 198
+	}
+	if `kind'==3 {
+		putdocx table `macval(_c_rest)'
+		exit
+	}
+	if `kind'==2 {
+		if `_a_nformat' {
+			putdocx table `macval(_c_rest)'
+			exit
+		}
+		capture scalar `sc' = `macval(_a_expr)'
+		if _rc {
+			putdocx table `macval(_c_rest)'
+			exit
+		}
+		mata: st_local("isnum", strofreal(_docx_isnumsc(st_local("sc"))))
+		if `isnum' {
+			scalar drop `sc'
+			putdocx table `macval(_c_rest)'
+			exit
+		}
+	}
+	capture noisily smcl_putcell `sc', docxcell(`macval(_c_target)') `macval(_a_opts)'
+	local rc = _rc
+	capture scalar drop `sc'
+	exit `rc'
+end
+
+program define docx_collect_cmd
+	// docx collect [, putdocx collect options]: putdocx collect, then the cells
+	// with markup are rewritten; without tablename() it gets the name _docxcN
+	mata: _docx_collect_opt(st_local("0"), "")
+	local tname `"`_t_tn'"'
+	if `"`tname'"'=="" {
+		docx_smcl_seq
+		local tname "_docxc`seq'"
+		mata: _docx_collect_opt(st_local("0"), "tablename(" + st_local("tname") + ")")
+	}
+	putdocx `macval(_t_line)'
+	docx_smcl_table `tname'
+end
+
+program define docx_smcl_table, rclass
+	// markup in the cells of table tname that putdocx filled itself
+	// (data(), matrix(), etable, collect): finds the cells with recognised
+	// markup in a checkpoint copy and rewrites them at once with putdocx
+	syntax name(name=tname)
+	quietly find_table_index `tname'
+	local idx = r(tbl_index)
+	local ck "`c(tmpdir)'docx_smcl_tscan.docx"
+	local ud "`c(tmpdir)'docx_smcl_tscan"
+	quietly save_checkpoint_docx, name("`ck'") replace
+	local cpwd `"`c(pwd)'"'
+	capture docx_removedir "`ud'"
+	quietly mkdir "`ud'"
+	quietly cd "`ud'"
+	capture unzipfile "`ck'", replace
+	local urc = _rc
+	quietly cd `"`cpwd'"'
+	if `urc' {
+		capture docx_removedir "`ud'"
+		capture erase "`ck'"
+		display as error "docx: the checkpoint copy could not be unpacked (rc `urc'); SMCL markup in table `tname' not applied"
+		exit `urc'
+	}
+	tempname s
+	mata: _docx_tscan(st_local("ud") + "/word/document.xml", `idx', st_local("s"))
+	capture docx_removedir "`ud'"
+	capture erase "`ck'"
+	if `"`macval(_ts_warn)'"' != "" {
+		mata: _docx_smcl_note(st_local("_ts_warn"))
+	}
+	local rc 0
+	forvalues k = 1/`_ts_n' {
+		if !`rc' {
+			capture noisily smcl_putcell `s'`k', docxcell(`tname'(`_ts_c`k'')) `_ts_o`k''
+			local rc = _rc
+		}
+		capture scalar drop `s'`k'
+	}
+	if `rc' exit `rc'
+	return scalar n_cells = `_ts_n'
+end
+
+program define smcl_putcell
+	// writes string scalar <src> as SMCL runs into table cell docxcell();
+	// the options are putdocx table cell options: cell-level ones (halign,
+	// valign, colspan, rowspan, span, width, height, border, append) on the
+	// first call, run options as in smcl_putruns, append on later runs
+	// docxquiet: no markup note (TOC cells; the title itself shows it)
+	syntax name(name=src), docxcell(string) [docxquiet *]
+	tempname r
+	mata: _docx_cell_plan(st_strscalar(st_local("src")), st_local("options"), st_local("r"))
+	if `"`macval(_smcl_warn)'"' != "" & "`docxquiet'"=="" {
+		mata: _docx_smcl_note(st_local("_smcl_warn"))
+	}
+	if "`_smcl_any'"=="1" {
+		// putdocx drops the run format of linked runs in cells (T28): links
+		// only on the runs without markup format
+		mata: _docx_cell_linkfix(st_strscalar(st_local("src")), `_smcl_n')
+	}
+	local rc 0
+	forvalues i = 1/`_smcl_n' {
+		local o `"`macval(_smcl_o`i')'"'
+		if `"`macval(o)'"' != "" local o `", `macval(o)'"'
+		capture noisily putdocx table `docxcell' = (`r'`i') `macval(o)'
+		local rc = _rc
+		if `rc' continue, break
+	}
+	mata: _docx_smcl_drop(st_local("r"), `_smcl_n')
+	if `rc' exit `rc'
+end
+
+program define docx_smcl_seq
+	// next number for hidden marker bookmarks, returned in local seq
+	local n = 0$DOCX_SMCL_SEQ + 1
+	global DOCX_SMCL_SEQ `n'
+	c_local seq `n'
+end
+
+program define smcl_text_test, rclass
+	// internal test hooks (used by test_docx.do), all text in string scalars:
+	//   docx _smclargs <sc>, stub(s)         -> <s>a (arg), <s>o (opts); r(kind)
+	//   docx _smclunq <sc>, stub(s)          -> <s> (one quote pair stripped)
+	//   docx _smclplan <sctext> <scopts>, stub(s) -> <s>1..<s>N; r(n), r(o1)..r(oN)
+	//   docx _smclcargs <sc>, stub(s)        -> <s>t (target), <s>a, <s>o; r(kind)
+	//   docx _smclcplan <sctext> <scopts>, stub(s) -> as _smclplan, cell plan
+	syntax anything, stub(name)
+	gettoken sub rest : anything
+	gettoken a1 rest : rest
+	gettoken a2 rest : rest
+	if "`sub'"=="_smclargs" {
+		mata: st_local("k", strofreal(_docx_hook_args(st_local("a1"), st_local("stub"))))
+		return local kind "`k'"
+	}
+	else if "`sub'"=="_smclcargs" {
+		mata: st_local("k", strofreal(_docx_hook_cargs(st_local("a1"), st_local("stub"))))
+		return local kind "`k'"
+	}
+	else if "`sub'"=="_smclunq" {
+		mata: st_strscalar(st_local("stub"), _docx_unquote(st_strscalar(st_local("a1"))))
+	}
+	else {
+		if "`sub'"=="_smclcplan" {
+			mata: _docx_cell_plan(st_strscalar(st_local("a1")), st_strscalar(st_local("a2")), st_local("stub"))
+		}
+		else {
+			mata: _docx_smcl_plan(st_strscalar(st_local("a1")), st_strscalar(st_local("a2")), st_local("stub"))
+		}
+		return local n "`_smcl_n'"
+		forvalues i = 1/`_smcl_n' {
+			return local o`i' `"`macval(_smcl_o`i')'"'
+		}
+	}
+end
+
+program define smcl_parse_test, rclass
+	// parses the string scalar <sc>; run texts go to string scalars <stub>1..<stub>N,
+	// r(n) r(any) r(warn) r(f1)..r(fN) as locals (internal, used by test_docx.do)
+	syntax anything, stub(name)
+	gettoken sub sc : anything
+	local sc = strtrim("`sc'")
+	mata: _docx_smcl_post(st_strscalar(st_local("sc")), st_local("stub"))
+	return local n "`_smcl_n'"
+	return local any "`_smcl_any'"
+	return local warn `"`macval(_smcl_warn)'"'
+	forvalues i = 1/`_smcl_n' {
+		return local f`i' "`_smcl_f`i''"
+	}
+end
+
+* ---------------------------------------------------------------------------
+* SMCL run parser (port of smcl_parse_ref.py; same rules and test table).
+* No backticks, dollar signs or comment openers in Mata strings: the ado is
+* macro-expanded at load.
+* ---------------------------------------------------------------------------
+version 19.0
+mata:
+
+struct _docx_smcl_state {
+	real colvector kind, mt, skip, fc, fs, ss, os, tp, op, oa
+	string colvector txt, o
+	real scalar n, fp, ssp, on, b, i, u, sc, anyrec, cp, ca
+	string scalar warn
+}
+
+// number of leading ASCII letters of t
+real scalar _docx_smcl_nalpha(string scalar t)
+{
+	real scalar j, L
+	string scalar abc
+	abc = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
+	L = strlen(t)
+	for (j = 1; j <= L; j++) {
+		if (strpos(abc, substr(t, j, 1)) == 0) break
+	}
+	return(j - 1)
+}
+
+// byte length of an atom ({c -(}, {c )-}, {&name}) starting at i, else 0
+real scalar _docx_smcl_atomlen(string scalar s, real scalar i)
+{
+	real scalar m
+	if (substr(s, i, 6) == "{c -(}" | substr(s, i, 6) == "{c )-}") return(6)
+	if (substr(s, i, 2) != "{&") return(0)
+	m = _docx_smcl_nalpha(substr(s, i + 2, .))
+	if (m > 0 & substr(s, i + 2 + m, 1) == "}") return(m + 3)
+	return(0)
+}
+
+// tokens: kind 1 atom, 2 open, 3 close, 4 text; pos = start byte; returns the count
+real scalar _docx_smcl_tok(string scalar s, real colvector kind, string colvector txt,
+	real colvector pos)
+{
+	real scalar n, i, j, L, m
+	string scalar c
+	L = strlen(s)
+	kind = J(L, 1, 0)
+	txt = J(L, 1, "")
+	pos = J(L, 1, 0)
+	n = 0
+	i = 1
+	while (i <= L) {
+		m = _docx_smcl_atomlen(s, i)
+		c = substr(s, i, 1)
+		n = n + 1
+		pos[n] = i
+		if (m > 0) {
+			kind[n] = 1
+			txt[n] = substr(s, i, m)
+			i = i + m
+		}
+		else if (c == "{" | c == "}") {
+			kind[n] = (c == "{" ? 2 : 3)
+			txt[n] = c
+			i = i + 1
+		}
+		else {
+			for (j = i; j <= L; j++) {
+				c = substr(s, j, 1)
+				if (c == "{" | c == "}") break
+			}
+			kind[n] = 4
+			txt[n] = substr(s, i, j - i)
+			i = j
+		}
+	}
+	return(n)
+}
+
+// brace matching: mt[k] = index of the partner, 0 if unmatched
+real colvector _docx_smcl_match(real colvector kind, real scalar n, real scalar unbal)
+{
+	real colvector mt, st
+	real scalar k, sp, o
+	mt = J(n, 1, 0)
+	st = J(n, 1, 0)
+	sp = 0
+	for (k = 1; k <= n; k++) {
+		if (kind[k] == 2) {
+			sp = sp + 1
+			st[sp] = k
+		}
+		else if (kind[k] == 3) {
+			if (sp > 0) {
+				o = st[sp]
+				sp = sp - 1
+				mt[o] = k
+				mt[k] = o
+			}
+			else unbal = 1
+		}
+	}
+	if (sp > 0) unbal = 1
+	return(mt)
+}
+
+// 1 bf, 2 it, 3 ul, 4 superscript, 5 subscript, 0 unknown (case-sensitive)
+real scalar _docx_smcl_stylecode(string scalar name)
+{
+	if (name == "bf") return(1)
+	if (name == "it") return(2)
+	if (name == "ul") return(3)
+	if (name == "sup" | name == "superscript") return(4)
+	if (name == "sub" | name == "subscript") return(5)
+	return(0)
+}
+
+string scalar _docx_smcl_fmt(real scalar code)
+{
+	string scalar f
+	f = ""
+	if (mod(code, 2) == 1) f = f + " bold"
+	if (mod(floor(code / 2), 2) == 1) f = f + " italic"
+	if (mod(floor(code / 4), 2) == 1) f = f + " underline"
+	if (floor(code / 8) == 1) f = f + " script(super)"
+	if (floor(code / 8) == 2) f = f + " script(sub)"
+	return(strtrim(f))
+}
+
+void _docx_smcl_addwarn(struct _docx_smcl_state scalar S, string scalar msg)
+{
+	if (strpos(S.warn, msg) > 0) return
+	S.warn = S.warn + (S.warn == "" ? "" : "; ") + msg
+}
+
+void _docx_smcl_emit(struct _docx_smcl_state scalar S, string scalar t)
+{
+	if (t == "") return
+	S.on = S.on + 1
+	S.o[S.on] = t
+	S.os[S.on] = (S.b > 0) + 2 * (S.i > 0) + 4 * (S.u > 0) + 8 * S.sc
+	S.op[S.on] = S.cp
+	S.oa[S.on] = S.ca
+}
+
+void _docx_smcl_atom(struct _docx_smcl_state scalar S, string scalar t)
+{
+	string scalar sym
+	if (t == "{c -(}") {
+		_docx_smcl_emit(S, "{")
+		S.anyrec = 1
+		return
+	}
+	if (t == "{c )-}") {
+		_docx_smcl_emit(S, "}")
+		S.anyrec = 1
+		return
+	}
+	sym = _docx_smcl_sym(substr(t, 3, strlen(t) - 3))
+	if (sym != "") {
+		_docx_smcl_emit(S, sym)
+		S.anyrec = 1
+	}
+	else {
+		S.ca = 0
+		_docx_smcl_emit(S, t)
+		_docx_smcl_addwarn(S, "unknown directive " + t + " kept as text")
+	}
+}
+
+void _docx_smcl_open(struct _docx_smcl_state scalar S, real scalar k)
+{
+	string scalar nt, c
+	real scalar m, st
+	nt = ""
+	if (k < S.n) {
+		if (S.kind[k + 1] == 4) nt = S.txt[k + 1]
+	}
+	m = _docx_smcl_nalpha(nt)
+	c = substr(nt, m + 1, 1)
+	st = 0
+	if (m > 0 & c == ":") st = _docx_smcl_stylecode(substr(nt, 1, m))
+	if (S.mt[k] > 0 & st > 0) {
+		S.skip[k + 1] = m + 1
+		if (st >= 4) {
+			S.ssp = S.ssp + 1
+			S.ss[S.ssp] = S.sc
+			S.sc = st - 3
+		}
+		else if (st == 1) S.b = S.b + 1
+		else if (st == 2) S.i = S.i + 1
+		else S.u = S.u + 1
+		S.fp = S.fp + 1
+		S.fc[S.fp] = S.mt[k]
+		S.fs[S.fp] = st
+		S.anyrec = 1
+		return
+	}
+	_docx_smcl_emit(S, "{")
+	if (S.mt[k] == 0) return
+	S.fp = S.fp + 1
+	S.fc[S.fp] = S.mt[k]
+	S.fs[S.fp] = 0
+	if (m == 0) return
+	if (c == ":") _docx_smcl_addwarn(S, "unknown directive {" + substr(nt, 1, m) + ": kept as text")
+	else if (c == "" & k + 2 <= S.n) {
+		if (S.kind[k + 2] == 3) _docx_smcl_addwarn(S, "unknown directive {" + nt + " kept as text")
+	}
+}
+
+void _docx_smcl_close(struct _docx_smcl_state scalar S, real scalar k)
+{
+	real scalar st
+	if (S.fp > 0) {
+		if (S.fc[S.fp] == k) {
+			st = S.fs[S.fp]
+			S.fp = S.fp - 1
+			if (st == 0) _docx_smcl_emit(S, "}")
+			else if (st >= 4) {
+				S.sc = S.ss[S.ssp]
+				S.ssp = S.ssp - 1
+			}
+			else if (st == 1) S.b = S.b - 1
+			else if (st == 2) S.i = S.i - 1
+			else S.u = S.u - 1
+			return
+		}
+	}
+	_docx_smcl_emit(S, "}")
+}
+
+// the parser walk: tokenise, match braces, emit pieces o/os with source
+// byte position op and atom flag oa (phase 4 keeps the positions)
+void _docx_smcl_walk(string scalar s, struct _docx_smcl_state scalar S)
+{
+	real colvector kind, pos
+	string colvector txt
+	real scalar k, n, unbal
+	unbal = 0
+	n = _docx_smcl_tok(s, kind, txt, pos)
+	S.n = n
+	S.kind = kind
+	S.txt = txt
+	S.tp = pos
+	S.mt = _docx_smcl_match(kind, n, unbal)
+	S.skip = J(n, 1, 0)
+	S.fc = J(n, 1, 0)
+	S.fs = J(n, 1, 0)
+	S.ss = J(n, 1, 0)
+	S.o = J(n, 1, "")
+	S.os = J(n, 1, 0)
+	S.op = J(n, 1, 0)
+	S.oa = J(n, 1, 0)
+	S.fp = 0
+	S.ssp = 0
+	S.on = 0
+	S.b = 0
+	S.i = 0
+	S.u = 0
+	S.sc = 0
+	S.anyrec = 0
+	S.cp = 0
+	S.ca = 0
+	S.warn = ""
+	if (unbal) _docx_smcl_addwarn(S, "unbalanced braces kept as text")
+	for (k = 1; k <= n; k++) {
+		S.cp = S.tp[k]
+		S.ca = 0
+		if (S.kind[k] == 4) {
+			S.cp = S.tp[k] + S.skip[k]
+			_docx_smcl_emit(S, substr(S.txt[k], S.skip[k] + 1, .))
+		}
+		else if (S.kind[k] == 1) {
+			S.ca = 1
+			_docx_smcl_atom(S, S.txt[k])
+		}
+		else if (S.kind[k] == 2) _docx_smcl_open(S, k)
+		else _docx_smcl_close(S, k)
+	}
+}
+
+// parse s into runs: T = texts, F = putdocx option strings, warn = notes;
+// returns 1 if any directive was recognised, else 0 (then T = s, F = "")
+real scalar _docx_smcl_runs(string scalar s, string colvector T, string colvector F, string scalar warn)
+{
+	struct _docx_smcl_state scalar S
+	real colvector rc
+	real scalar k, nr
+	_docx_smcl_walk(s, S)
+	warn = S.warn
+	if (S.anyrec == 0) {
+		T = s
+		F = ""
+		return(0)
+	}
+	T = J(max((S.on, 1)), 1, "")
+	rc = J(max((S.on, 1)), 1, 0)
+	nr = 0
+	for (k = 1; k <= S.on; k++) {
+		if (nr > 0) {
+			if (rc[nr] == S.os[k]) {
+				T[nr] = T[nr] + S.o[k]
+				continue
+			}
+		}
+		nr = nr + 1
+		T[nr] = S.o[k]
+		rc[nr] = S.os[k]
+	}
+	if (nr == 0) nr = 1
+	T = T[|1 \ nr|]
+	F = J(nr, 1, "")
+	for (k = 1; k <= nr; k++) F[k] = _docx_smcl_fmt(rc[k])
+	return(1)
+}
+
+// post runs of s: texts to string scalars <stub>1..<stub>N (exact, no macro
+// quoting needed, P18 C4), formats to locals _smcl_f1.._smcl_fN, and the
+// locals _smcl_n, _smcl_any, _smcl_warn in the calling program
+void _docx_smcl_post(string scalar s, string scalar stub)
+{
+	string colvector T, F
+	string scalar w
+	real scalar a, k
+	a = _docx_smcl_runs(s, T, F, w)
+	for (k = 1; k <= rows(T); k++) {
+		st_strscalar(stub + strofreal(k), T[k])
+		st_local("_smcl_f" + strofreal(k), F[k])
+	}
+	st_local("_smcl_n", strofreal(rows(T)))
+	st_local("_smcl_any", strofreal(a))
+	st_local("_smcl_warn", w)
+}
+
+// drop the run scalars <stub>1..<stub>n
+void _docx_smcl_drop(string scalar stub, real scalar n)
+{
+	real scalar k
+	for (k = 1; k <= n; k++) (void) _stata("capture scalar drop " + stub + strofreal(k), 1)
+}
+
+// show the parser warning as one note line (braces escaped for SMCL)
+void _docx_smcl_note(string scalar w)
+{
+	string scalar t
+	if (w == "") return
+	t = subinstr(subinstr(w, "{", char(1)), "}", char(2))
+	t = subinstr(subinstr(t, char(1), "{c -(}"), char(2), "{c )-}")
+	printf("{txt}note: SMCL markup: %s\n", t)
+	displayflush()
+}
+
+// ---------------------------------------------------------------------------
+// Phase 2: docx text / titles (port of smcl_text_ref.py; same test tables).
+// Quote characters via char(): 34 double quote, 39 apostrophe, 96 backtick.
+// ---------------------------------------------------------------------------
+
+// a and b joined with one blank, empty parts skipped
+string scalar _docx_join(string scalar a, string scalar b)
+{
+	if (a == "") return(b)
+	if (b == "") return(a)
+	return(a + " " + b)
+}
+
+// one outer pair of plain or compound quotes stripped when the trimmed
+// string is fully quoted; else s unchanged (decision 5)
+string scalar _docx_unquote(string scalar s)
+{
+	string scalar t
+	real scalar L
+	t = strtrim(s)
+	L = strlen(t)
+	if (L >= 4) {
+		if (substr(t, 1, 2) == char(96) + char(34) & substr(t, L - 1, 2) == char(34) + char(39)) return(substr(t, 3, L - 4))
+	}
+	if (L >= 2) {
+		if (substr(t, 1, 1) == char(34) & substr(t, L, 1) == char(34)) return(substr(t, 2, L - 2))
+	}
+	return(s)
+}
+
+// split the raw line "text <arg> [, opts]" at the first comma outside quotes
+// and parentheses; returns kind 0 no text, 1 string (unquoted), 2 expression
+real scalar _docx_argsplit(string scalar s, string scalar arg, string scalar opts)
+{
+	real scalar i, j, L, cq, inq, par, cut
+	string scalar c, nx, Q, A, B
+	Q = char(34)
+	A = char(39)
+	B = char(96)
+	L = strlen(s)
+	i = 1
+	while (i <= L) {
+		if (substr(s, i, 1) != " ") break
+		i++
+	}
+	while (i <= L) {
+		c = substr(s, i, 1)
+		if (c == " " | c == ",") break
+		i++
+	}
+	cq = 0
+	inq = 0
+	par = 0
+	cut = 0
+	for (j = i; j <= L; j++) {
+		c = substr(s, j, 1)
+		nx = substr(s, j + 1, 1)
+		if (inq) {
+			if (c == Q) inq = 0
+		}
+		else if (cq > 0) {
+			if (c == Q & nx == A) {
+				cq--
+				j++
+			}
+			else if (c == B & nx == Q) {
+				cq++
+				j++
+			}
+		}
+		else {
+			if (c == B & nx == Q) {
+				cq++
+				j++
+			}
+			else if (c == Q) inq = 1
+			else if (c == "(") par++
+			else if (c == ")") par--
+			else if (c == "," & par <= 0) {
+				cut = j
+				break
+			}
+		}
+	}
+	if (cut == 0) {
+		arg = substr(s, i, .)
+		opts = ""
+	}
+	else {
+		arg = substr(s, i, cut - i)
+		opts = substr(s, cut + 1, .)
+	}
+	arg = strtrim(arg)
+	opts = strtrim(opts)
+	if (arg == "") return(0)
+	if (substr(arg, 1, 1) == "(") return(2)
+	arg = _docx_unquote(arg)
+	return(1)
+}
+
+// top-level blank-separated option tokens (parentheses and quotes kept)
+string colvector _docx_opttok(string scalar opts)
+{
+	string colvector toks
+	string scalar cur, c, nx, Q, A, B
+	real scalar j, L, cq, inq, par
+	Q = char(34)
+	A = char(39)
+	B = char(96)
+	toks = J(0, 1, "")
+	cur = ""
+	cq = 0
+	inq = 0
+	par = 0
+	L = strlen(opts)
+	for (j = 1; j <= L; j++) {
+		c = substr(opts, j, 1)
+		nx = substr(opts, j + 1, 1)
+		if (inq) {
+			if (c == Q) inq = 0
+			cur = cur + c
+		}
+		else if (cq > 0) {
+			if (c == Q & nx == A) {
+				cq--
+				cur = cur + c + nx
+				j++
+			}
+			else if (c == B & nx == Q) {
+				cq++
+				cur = cur + c + nx
+				j++
+			}
+			else cur = cur + c
+		}
+		else {
+			if (c == B & nx == Q) {
+				cq++
+				cur = cur + c + nx
+				j++
+			}
+			else if (c == " " & par <= 0) {
+				if (cur != "") toks = toks \ cur
+				cur = ""
+			}
+			else {
+				if (c == Q) inq = 1
+				else if (c == "(") par++
+				else if (c == ")") par--
+				cur = cur + c
+			}
+		}
+	}
+	if (cur != "") toks = toks \ cur
+	return(toks)
+}
+
+real scalar _docx_isabbrev(string scalar n, string scalar full, real scalar m)
+{
+	if (strlen(n) < m) return(0)
+	return(substr(full, 1, strlen(n)) == n)
+}
+
+// sort putdocx text options: bookmark() -> first run, linebreak[()] -> last
+// run, trim -> flag only, everything else -> every run; flags " b i u s
+// trim nformat " mark user options that replace markup formats
+void _docx_optplan(string scalar opts, string scalar every, string scalar first,
+	string scalar last, string scalar flags)
+{
+	string colvector tk
+	string scalar t, n
+	real scalar k
+	every = ""
+	first = ""
+	last = ""
+	flags = " "
+	tk = _docx_opttok(opts)
+	for (k = 1; k <= rows(tk); k++) {
+		t = tk[k]
+		n = strlower(substr(t, 1, _docx_smcl_nalpha(t)))
+		if (n == "bookmark") first = _docx_join(first, t)
+		else if (n == "linebreak") last = _docx_join(last, t)
+		else if (n == "trim") flags = flags + "trim "
+		else {
+			if (n == "bold") flags = flags + "b "
+			else if (n == "italic") flags = flags + "i "
+			else if (_docx_isabbrev(n, "underline", 5)) flags = flags + "u "
+			else if (n == "script") flags = flags + "s "
+			else if (_docx_isabbrev(n, "nformat", 4)) flags = flags + "nformat "
+			every = _docx_join(every, t)
+		}
+	}
+}
+
+// markup format of a run without bold/italic the user gives for all runs
+string scalar _docx_runfmt(string scalar f, string scalar flags)
+{
+	string rowvector w
+	string scalar o
+	real scalar k
+	w = tokens(f)
+	o = ""
+	for (k = 1; k <= cols(w); k++) {
+		if (w[k] == "bold" & strpos(flags, " b ")) continue
+		if (w[k] == "italic" & strpos(flags, " i ")) continue
+		o = _docx_join(o, w[k])
+	}
+	return(o)
+}
+
+// the user options for a run with markup format f: user underline[()] and
+// script() act as if they enclosed the whole text, so the run's own {ul:},
+// {sup:} or {sub:} wins over them
+string scalar _docx_runevery(string scalar f, string scalar every)
+{
+	string colvector tk
+	string scalar o, n
+	real scalar k, hasu, hass
+	if (every == "") return("")
+	hasu = (strpos(" " + f + " ", " underline ") > 0)
+	hass = (strpos(f, "script(") > 0)
+	if (hasu == 0 & hass == 0) return(every)
+	tk = _docx_opttok(every)
+	o = ""
+	for (k = 1; k <= rows(tk); k++) {
+		n = strlower(substr(tk[k], 1, _docx_smcl_nalpha(tk[k])))
+		if (hasu & _docx_isabbrev(n, "underline", 5)) continue
+		if (hass & n == "script") continue
+		o = _docx_join(o, tk[k])
+	}
+	return(o)
+}
+
+// plan the putdocx text calls for s with user options opts: run texts to
+// string scalars <stub>1..N, option strings (no comma) to locals
+// _smcl_o1.._smcl_oN, plus _smcl_n, _smcl_any, _smcl_warn
+void _docx_smcl_plan(string scalar s, string scalar opts, string scalar stub)
+{
+	string colvector T, F
+	string scalar w, every, first, last, flags, o, t
+	real scalar a, k, n
+	w = ""
+	every = ""
+	first = ""
+	last = ""
+	flags = ""
+	a = _docx_smcl_runs(s, T, F, w)
+	_docx_optplan(opts, every, first, last, flags)
+	n = rows(T)
+	for (k = 1; k <= n; k++) {
+		t = T[k]
+		if (strpos(flags, " trim ")) {
+			if (k == 1) t = strltrim(t)
+			if (k == n) t = strrtrim(t)
+		}
+		o = _docx_join(_docx_runfmt(F[k], flags), _docx_runevery(F[k], every))
+		if (k == 1) o = _docx_join(o, first)
+		if (k == n) o = _docx_join(o, last)
+		st_strscalar(stub + strofreal(k), t)
+		st_local("_smcl_o" + strofreal(k), o)
+	}
+	st_local("_smcl_n", strofreal(n))
+	st_local("_smcl_any", strofreal(a))
+	st_local("_smcl_warn", w)
+}
+
+// docx text: split the raw line; kind 1 text -> string scalar sc; posts
+// locals _a_expr (kind 2), _a_opts, _a_nformat; returns the kind
+real scalar _docx_text_args(string scalar line, string scalar sc)
+{
+	string scalar arg, opts, e, f, l, fl
+	real scalar kind
+	arg = ""
+	opts = ""
+	e = ""
+	f = ""
+	l = ""
+	fl = ""
+	kind = _docx_argsplit(line, arg, opts)
+	if (kind == 1) st_strscalar(sc, arg)
+	st_local("_a_expr", (kind == 2 ? arg : ""))
+	st_local("_a_opts", opts)
+	_docx_optplan(opts, e, f, l, fl)
+	st_local("_a_nformat", strofreal(strpos(fl, " nformat ") > 0))
+	return(kind)
+}
+
+// 1 if the scalar named sc is numeric (same test as putdocx)
+real scalar _docx_isnumsc(string scalar sc)
+{
+	return(st_numscalar(sc) != J(0, 0, .))
+}
+
+// test hook: docx _smclargs; scalars <stub>a (arg), <stub>o (opts)
+real scalar _docx_hook_args(string scalar sc, string scalar stub)
+{
+	string scalar arg, opts
+	real scalar kind
+	arg = ""
+	opts = ""
+	kind = _docx_argsplit(st_strscalar(sc), arg, opts)
+	st_strscalar(stub + "a", arg)
+	st_strscalar(stub + "o", opts)
+	return(kind)
+}
+
+// ---------------------------------------------------------------------------
+// Phase 3: docx table cells / TOC cells (port of smcl_cell_ref.py; same test tables).
+// ---------------------------------------------------------------------------
+
+// 1 if the (lower-case) option name belongs on the first cell call only
+real scalar _docx_iscellopt(string scalar n)
+{
+	if (n == "halign" | n == "valign" | n == "rowspan" | n == "colspan") return(1)
+	if (n == "span" | n == "width" | n == "height" | n == "append") return(1)
+	if (n == "stocell") return(1)
+	return(_docx_isabbrev(n, "border", 4))
+}
+
+// split the raw line "cell <target> = <rhs> [, opts]": target before the first
+// = outside parentheses (none before a top-level comma -> -1); rhs split like
+// docx text; image(...) / table(...) -> 3; rest = everything after the word
+real scalar _docx_cellsplit(string scalar s, string scalar target,
+	string scalar arg, string scalar opts, string scalar rest)
+{
+	real scalar i, j, L, par, eq
+	string scalar c, rhs, t
+	target = ""
+	arg = ""
+	opts = ""
+	L = strlen(s)
+	i = 1
+	while (i <= L) {
+		if (substr(s, i, 1) != " ") break
+		i++
+	}
+	while (i <= L) {
+		c = substr(s, i, 1)
+		if (c == " " | c == ",") break
+		i++
+	}
+	rest = substr(s, i, .)
+	par = 0
+	eq = 0
+	for (j = i; j <= L; j++) {
+		c = substr(s, j, 1)
+		if (c == "(") par++
+		else if (c == ")") par--
+		else if (c == "," & par <= 0) break
+		else if (c == "=" & par <= 0) {
+			eq = j
+			break
+		}
+	}
+	if (eq == 0) return(-1)
+	target = strtrim(substr(s, i, eq - i))
+	if (target == "") return(-1)
+	rhs = substr(s, eq + 1, .)
+	t = strtrim(rhs)
+	if (substr(t, 1, 6) == "image(" | substr(t, 1, 6) == "table(") return(3)
+	return(_docx_argsplit("x " + rhs, arg, opts))
+}
+
+// plan the putdocx table calls of one cell: run plan as docx text with the
+// run-level options; cell-level options on the first call, append on the rest
+void _docx_cell_plan(string scalar s, string scalar opts, string scalar stub)
+{
+	string colvector tk
+	string scalar run, cell, n, o
+	real scalar k, m
+	tk = _docx_opttok(opts)
+	run = ""
+	cell = ""
+	for (k = 1; k <= rows(tk); k++) {
+		n = strlower(substr(tk[k], 1, _docx_smcl_nalpha(tk[k])))
+		if (_docx_iscellopt(n)) cell = _docx_join(cell, tk[k])
+		else run = _docx_join(run, tk[k])
+	}
+	_docx_smcl_plan(s, run, stub)
+	m = strtoreal(st_local("_smcl_n"))
+	st_local("_smcl_o1", _docx_join(st_local("_smcl_o1"), cell))
+	for (k = 2; k <= m; k++) {
+		o = "_smcl_o" + strofreal(k)
+		st_local(o, _docx_join(st_local(o), "append"))
+	}
+}
+
+// docx table cell: split the raw line; kind 1 text -> string scalar sc; posts
+// locals _c_target, _c_rest, _a_expr (kind 2), _a_opts, _a_nformat
+real scalar _docx_cell_args(string scalar line, string scalar sc)
+{
+	string scalar target, arg, opts, rest, e, f, l, fl
+	real scalar kind
+	target = ""
+	arg = ""
+	opts = ""
+	rest = ""
+	e = ""
+	f = ""
+	l = ""
+	fl = ""
+	kind = _docx_cellsplit(line, target, arg, opts, rest)
+	if (kind == 1) st_strscalar(sc, arg)
+	st_local("_c_target", target)
+	st_local("_c_rest", rest)
+	st_local("_a_expr", (kind == 2 ? arg : ""))
+	st_local("_a_opts", opts)
+	_docx_optplan(opts, e, f, l, fl)
+	st_local("_a_nformat", strofreal(strpos(fl, " nformat ") > 0))
+	return(kind)
+}
+
+// test hook: docx _smclcargs; scalars <stub>t (target), <stub>a, <stub>o
+real scalar _docx_hook_cargs(string scalar sc, string scalar stub)
+{
+	string scalar target, arg, opts, rest
+	real scalar kind
+	target = ""
+	arg = ""
+	opts = ""
+	rest = ""
+	kind = _docx_cellsplit(st_strscalar(sc), target, arg, opts, rest)
+	st_strscalar(stub + "t", target)
+	st_strscalar(stub + "a", arg)
+	st_strscalar(stub + "o", opts)
+	return(kind)
+}
+
+// ---------------------------------------------------------------------------
+// Phase 4: docx collect options
+// ---------------------------------------------------------------------------
+
+// docx collect line: posts _t_line (the line with option extra added) and
+// _t_tn (tablename(), unquoted)
+void _docx_collect_opt(string scalar s, string scalar extra)
+{
+	real scalar i, j, L, cq, inq, par, cut, k, m
+	string scalar c, nx, Q, A, B, head, opts, o, n, tn
+	string colvector tk
+	Q = char(34)
+	A = char(39)
+	B = char(96)
+	L = strlen(s)
+	i = 1
+	while (i <= L) {
+		if (substr(s, i, 1) != " ") break
+		i++
+	}
+	while (i <= L) {
+		c = substr(s, i, 1)
+		if (c == " " | c == ",") break
+		i++
+	}
+	cq = 0
+	inq = 0
+	par = 0
+	cut = 0
+	for (j = i; j <= L; j++) {
+		c = substr(s, j, 1)
+		nx = substr(s, j + 1, 1)
+		if (inq) {
+			if (c == Q) inq = 0
+		}
+		else if (cq > 0) {
+			if (c == Q & nx == A) {
+				cq--
+				j++
+			}
+			else if (c == B & nx == Q) {
+				cq++
+				j++
+			}
+		}
+		else {
+			if (c == B & nx == Q) {
+				cq++
+				j++
+			}
+			else if (c == Q) inq = 1
+			else if (c == "(") par++
+			else if (c == ")") par--
+			else if (c == "," & par <= 0) {
+				cut = j
+				break
+			}
+		}
+	}
+	if (cut == 0) {
+		head = s
+		opts = ""
+	}
+	else {
+		head = substr(s, 1, cut - 1)
+		opts = substr(s, cut + 1, .)
+	}
+	tk = _docx_opttok(opts)
+	o = ""
+	tn = ""
+	for (k = 1; k <= rows(tk); k++) {
+		n = strlower(substr(tk[k], 1, _docx_smcl_nalpha(tk[k])))
+		m = strlen(n)
+		if (_docx_isabbrev(n, "tablename", 5)) {
+			if (substr(tk[k], m + 1, 1) == "(") {
+				tn = strtrim(_docx_unquote(strtrim(substr(tk[k], m + 2, strlen(tk[k]) - m - 2))))
+			}
+		}
+		o = _docx_join(o, tk[k])
+	}
+	o = _docx_join(o, extra)
+	st_local("_t_line", strtrim(head) + (o != "" ? ", " + o : ""))
+	st_local("_t_tn", tn)
+}
+
+// ---------------------------------------------------------------------------
+// word/document.xml as a list of XML elements (phase 4; used by _docx_tscan)
+// ---------------------------------------------------------------------------
+
+struct _docx_b2doc {
+	real colvector K, P, drop
+	string colvector N, R
+	real scalar n
+	string scalar warn
+}
+
+// element list: K 1 open, 2 close, 3 empty, 4 text, 5 other; N name; R raw
+real scalar _docx_b2_elems(string scalar doc, struct _docx_b2doc scalar D)
+{
+	transmorphic scalar t
+	real scalar nT, i, ne, j, L
+	string rowvector T
+	string scalar body, nm, c, f
+	t = tokeninit(char(1), ("<", ">"), (char(2) + char(3)), 0, 0)
+	tokenset(t, doc)
+	T = tokengetall(t)
+	nT = cols(T)
+	D.K = J(nT, 1, 0)
+	D.N = J(nT, 1, "")
+	D.R = J(nT, 1, "")
+	ne = 0
+	i = 1
+	while (i <= nT) {
+		if (T[i] == "<" & i + 2 <= nT) {
+			if (T[i + 2] == ">" & T[i + 1] != "<" & T[i + 1] != ">") {
+				body = T[i + 1]
+				ne++
+				D.R[ne] = "<" + body + ">"
+				f = substr(body, 1, 1)
+				L = strlen(body)
+				if (f == "?" | f == "!") D.K[ne] = 5
+				else if (f == "/") D.K[ne] = 2
+				else if (substr(body, L, 1) == "/") D.K[ne] = 3
+				else D.K[ne] = 1
+				nm = (f == "/" ? substr(body, 2, .) : body)
+				for (j = 1; j <= strlen(nm); j++) {
+					c = substr(nm, j, 1)
+					if (c == " " | c == "/" | c == char(9) | c == char(10) | c == char(13)) break
+				}
+				D.N[ne] = substr(nm, 1, j - 1)
+				i = i + 3
+				continue
+			}
+		}
+		if (ne > 0) {
+			if (D.K[ne] == 4) {
+				D.R[ne] = D.R[ne] + T[i]
+				i++
+				continue
+			}
+		}
+		ne++
+		D.K[ne] = 4
+		D.R[ne] = T[i]
+		i++
+	}
+	D.n = ne
+	if (ne == 0) return(doc == "")
+	D.K = D.K[|1 \ ne|]
+	D.N = D.N[|1 \ ne|]
+	D.R = D.R[|1 \ ne|]
+	D.drop = J(ne, 1, 0)
+	return(invtokens(D.R', "") == doc)
+}
+
+// partner of every open/close element (0 if unmatched)
+void _docx_b2_partners(struct _docx_b2doc scalar D)
+{
+	real colvector st
+	real scalar j, sp, q, o
+	D.P = J(D.n, 1, 0)
+	st = J(D.n, 1, 0)
+	sp = 0
+	for (j = 1; j <= D.n; j++) {
+		if (D.K[j] == 1) {
+			sp++
+			st[sp] = j
+		}
+		else if (D.K[j] == 2) {
+			for (q = sp; q >= 1; q--) {
+				if (D.N[st[q]] == D.N[j]) {
+					o = st[q]
+					sp = q - 1
+					D.P[o] = j
+					D.P[j] = o
+					break
+				}
+			}
+		}
+	}
+}
+
+// value of attribute a in a raw tag, "" if absent
+string scalar _docx_b2_attr(string scalar raw, string scalar a)
+{
+	real scalar k, e
+	string scalar t
+	k = strpos(raw, " " + a + "=" + char(34))
+	if (k == 0) return("")
+	t = substr(raw, k + strlen(a) + 3, .)
+	e = strpos(t, char(34))
+	if (e == 0) return("")
+	return(substr(t, 1, e - 1))
+}
+
+real scalar _docx_b2_hex(string scalar h)
+{
+	real scalar v, j, d
+	string scalar dg
+	dg = "0123456789abcdef"
+	v = 0
+	h = strlower(h)
+	for (j = 1; j <= strlen(h); j++) {
+		d = strpos(dg, substr(h, j, 1))
+		if (d == 0) return(.)
+		v = 16 * v + d - 1
+	}
+	return(v)
+}
+
+// XML text -> bytes (the five entities and numeric references)
+string scalar _docx_b2_dec(string scalar t)
+{
+	string scalar o, ent, rep, c
+	real scalar i, e, L, v
+	if (strpos(t, "&") == 0) return(t)
+	o = ""
+	L = strlen(t)
+	i = 1
+	while (i <= L) {
+		c = substr(t, i, 1)
+		if (c == "&") {
+			e = strpos(substr(t, i, 12), ";")
+			if (e > 0) {
+				ent = substr(t, i + 1, e - 2)
+				rep = char(1)
+				if (ent == "amp") rep = "&"
+				else if (ent == "lt") rep = "<"
+				else if (ent == "gt") rep = ">"
+				else if (ent == "quot") rep = char(34)
+				else if (ent == "apos") rep = char(39)
+				else if (substr(ent, 1, 2) == "#x" | substr(ent, 1, 2) == "#X") {
+					v = _docx_b2_hex(substr(ent, 3, .))
+					if (v < .) rep = uchar(v)
+				}
+				else if (substr(ent, 1, 1) == "#") {
+					v = strtoreal(substr(ent, 2, .))
+					if (v < . & v == floor(v) & v >= 0) rep = uchar(v)
+				}
+				if (rep != char(1)) {
+					o = o + rep
+					i = i + e
+					continue
+				}
+			}
+		}
+		o = o + c
+		i++
+	}
+	return(o)
+}
+
+real scalar _docx_b2_isanchor(string scalar n)
+{
+	return(n == "w:bookmarkStart" | n == "w:bookmarkEnd" | n == "w:proofErr" | n == "w:permStart" | n == "w:permEnd")
+}
+
+real scalar _docx_b2_isspecial(string scalar n)
+{
+	if (n == "w:br" | n == "w:tab" | n == "w:cr" | n == "w:noBreakHyphen") return(1)
+	return(n == "w:softHyphen" | n == "w:sym" | n == "w:lastRenderedPageBreak")
+}
+
+// top-level children of element a (open) .. b (close): rows (first, last)
+real matrix _docx_b2_children(struct _docx_b2doc scalar D, real scalar a, real scalar b)
+{
+	real matrix C
+	real scalar j, m
+	C = J(max((b - a, 1)), 2, 0)
+	m = 0
+	j = a + 1
+	while (j < b) {
+		m++
+		if (D.K[j] == 1 & D.P[j] > j) {
+			C[m, 1] = j
+			C[m, 2] = D.P[j]
+			j = D.P[j] + 1
+		}
+		else {
+			C[m, 1] = j
+			C[m, 2] = j
+			j++
+		}
+	}
+	if (m == 0) return(J(0, 2, 0))
+	return(C[|1, 1 \ m, 2|])
+}
+
+// simple run a..b: 1 (rPr range ra..rb, 0 if none; items IT 1 text 2 special,
+// IV decoded text or raw special), 0 if complex (field, drawing, ...)
+real scalar _docx_b2_run(struct _docx_b2doc scalar D, real scalar a, real scalar b,
+	real scalar ra, real scalar rb, real colvector IT, string colvector IV)
+{
+	real matrix C
+	real scalar k, c1, c2, j
+	string scalar n, t
+	ra = 0
+	rb = 0
+	IT = J(0, 1, 0)
+	IV = J(0, 1, "")
+	C = _docx_b2_children(D, a, b)
+	for (k = 1; k <= rows(C); k++) {
+		c1 = C[k, 1]
+		c2 = C[k, 2]
+		n = D.N[c1]
+		if (D.K[c1] == 4) {
+			if (strtrim(subinstr(subinstr(subinstr(D.R[c1], char(9), " "), char(10), " "), char(13), " ")) != "") return(0)
+			continue
+		}
+		if (n == "w:rPr") {
+			ra = c1
+			rb = c2
+		}
+		else if (n == "w:t") {
+			t = ""
+			for (j = c1 + 1; j < c2; j++) {
+				if (D.K[j] != 4) return(0)
+				t = t + D.R[j]
+			}
+			IT = IT \ 1
+			IV = IV \ _docx_b2_dec(t)
+		}
+		else if (D.K[c1] == 3 & _docx_b2_isspecial(n)) {
+			IT = IT \ 2
+			IV = IV \ D.R[c1]
+		}
+		else return(0)
+	}
+	return(1)
+}
+
+// read a whole file as bytes
+string scalar _docx_b2_read(string scalar fn)
+{
+	real scalar fh
+	string scalar s
+	string matrix c
+	fh = fopen(fn, "r")
+	s = ""
+	while ((c = fread(fh, 1048576)) != J(0, 0, "")) s = s + c
+	fclose(fh)
+	return(s)
+}
+
+// ---------------------------------------------------------------------------
+// Tables putdocx fills itself (docx table tbl = ..., docx collect): find the
+// cells with recognised markup in word/document.xml of a checkpoint; docx
+// then rewrites them at once with putdocx (so putdocx save gives the final
+// document). The rewrite with = keeps tcPr but resets pPr and the runs (P5),
+// so halign() and the first run's bold/italic/underline/font (name, size,
+// colour) and run shading are re-applied (P19).
+// ---------------------------------------------------------------------------
+
+// first child element of a..b named nm (open or empty), 0 if none
+real scalar _docx_ts_child(struct _docx_b2doc scalar D, real scalar a, real scalar b, string scalar nm)
+{
+	real matrix C
+	real scalar k
+	if (a == 0) return(0)
+	if (D.K[a] != 1) return(0)
+	C = _docx_b2_children(D, a, b)
+	for (k = 1; k <= rows(C); k++) {
+		if (D.N[C[k, 1]] == nm & (D.K[C[k, 1]] == 1 | D.K[C[k, 1]] == 3)) return(C[k, 1])
+	}
+	return(0)
+}
+
+// 1 if on/off element e (w:b, w:i) is on
+real scalar _docx_ts_on(struct _docx_b2doc scalar D, real scalar e)
+{
+	string scalar v
+	if (e == 0) return(0)
+	v = strlower(_docx_b2_attr(D.R[e], "w:val"))
+	return(v == "" | v == "true" | v == "1" | v == "on")
+}
+
+// 6-digit hex colour in upper case, "" for anything else (auto, names)
+string scalar _docx_ts_hex(string scalar v)
+{
+	if (!ustrregexm(v, "^[0-9A-Fa-f]{6}$")) return("")
+	return(strupper(v))
+}
+
+// putdocx options that restore paragraph pa..pb and run properties ra..rb
+string scalar _docx_ts_fmt(struct _docx_b2doc scalar D, real scalar pa, real scalar pb,
+	real scalar ra, real scalar rb)
+{
+	string scalar o, v, f, z, cl, sf, sc, sv
+	real scalar e
+	o = ""
+	e = _docx_ts_child(D, pa, pb, "w:jc")
+	if (e > 0) {
+		v = _docx_b2_attr(D.R[e], "w:val")
+		if (v == "center") o = "halign(center)"
+		else if (v == "right" | v == "end") o = "halign(right)"
+		else if (v == "left" | v == "start") o = "halign(left)"
+	}
+	if (_docx_ts_on(D, _docx_ts_child(D, ra, rb, "w:b"))) o = _docx_join(o, "bold")
+	if (_docx_ts_on(D, _docx_ts_child(D, ra, rb, "w:i"))) o = _docx_join(o, "italic")
+	e = _docx_ts_child(D, ra, rb, "w:u")
+	if (e > 0) {
+		v = _docx_b2_attr(D.R[e], "w:val")
+		if (v == "double") o = _docx_join(o, "underline(double)")
+		else if (v != "none") o = _docx_join(o, "underline")
+	}
+	// font(name, size, colour): each part optional (P19: font(, , FF0000),
+	// font("Arial", , FF0000) and font(, 9) work; colour as 6-digit hex)
+	e = _docx_ts_child(D, ra, rb, "w:rFonts")
+	f = (e > 0 ? _docx_b2_attr(D.R[e], "w:ascii") : "")
+	if (strpos(f, char(34)) > 0) f = ""
+	e = _docx_ts_child(D, ra, rb, "w:sz")
+	z = (e > 0 ? _docx_b2_attr(D.R[e], "w:val") : "")
+	if (!(strtoreal(z) < . & strtoreal(z) > 0)) z = ""
+	else z = strofreal(strtoreal(z) / 2)
+	e = _docx_ts_child(D, ra, rb, "w:color")
+	cl = (e > 0 ? _docx_ts_hex(_docx_b2_attr(D.R[e], "w:val")) : "")
+	if (f != "" | z != "" | cl != "") {
+		v = (f != "" ? char(34) + f + char(34) : "")
+		if (z != "" | cl != "") v = v + ", " + z
+		if (cl != "") v = v + ", " + cl
+		o = _docx_join(o, "font(" + v + ")")
+	}
+	// run shading (w:shd in rPr; cell shading is in tcPr, which the rewrite keeps)
+	e = _docx_ts_child(D, ra, rb, "w:shd")
+	if (e > 0) {
+		sf = _docx_ts_hex(_docx_b2_attr(D.R[e], "w:fill"))
+		sc = _docx_ts_hex(_docx_b2_attr(D.R[e], "w:color"))
+		sv = _docx_b2_attr(D.R[e], "w:val")
+		if (sf != "") {
+			if ((sv == "clear" | sv == "") & (sc == "" | sc == "000000")) o = _docx_join(o, "shading(" + sf + ")")
+			else if (sc != "" & ustrregexm(sv, "^[A-Za-z0-9]+$")) o = _docx_join(o, "shading(" + sf + ", " + sc + ", " + sv + ")")
+			else o = _docx_join(o, "shading(" + sf + ")")
+		}
+	}
+	return(o)
+}
+
+
+// cells of the table with 0-based index idx (putdocx _docx_table_get_info)
+// in document.xml file fn whose text has recognised markup: text in string
+// scalars <stub>1..N, locals _ts_c# ("i,j"), _ts_o# (options), _ts_n,
+// _ts_warn (cells left as is)
+void _docx_tscan(string scalar fn, real scalar idx, string scalar stub)
+{
+	struct _docx_b2doc scalar D
+	real matrix R, C, Q, X
+	real colvector IT
+	string colvector IV, T, F
+	string scalar doc, txt, w, warn, fmt, addr
+	real scalar j, t, nt, k, q, m, x, i, c, n, np, pa, pb, ra, rb, xa, xb, cplx, pp
+	n = 0
+	warn = ""
+	st_local("_ts_n", "0")
+	st_local("_ts_warn", "")
+	doc = _docx_b2_read(fn)
+	if (_docx_b2_elems(doc, D) == 0) {
+		st_local("_ts_warn", "document.xml could not be split into XML elements, table left as is")
+		return
+	}
+	_docx_b2_partners(D)
+	t = 0
+	nt = 0
+	for (j = 1; j <= D.n; j++) {
+		if (D.K[j] == 1 & D.N[j] == "w:tbl" & D.P[j] > j) {
+			if (nt == idx) {
+				t = j
+				break
+			}
+			nt++
+		}
+	}
+	if (t == 0) {
+		st_local("_ts_warn", "table not found in the document, left as is")
+		return
+	}
+	R = _docx_b2_children(D, t, D.P[t])
+	i = 0
+	for (k = 1; k <= rows(R); k++) {
+		if (D.N[R[k, 1]] != "w:tr" | D.K[R[k, 1]] != 1) continue
+		i++
+		C = _docx_b2_children(D, R[k, 1], R[k, 2])
+		c = 0
+		for (q = 1; q <= rows(C); q++) {
+			if (D.N[C[q, 1]] != "w:tc" | D.K[C[q, 1]] != 1) continue
+			c++
+			addr = strofreal(i) + "," + strofreal(c)
+			Q = _docx_b2_children(D, C[q, 1], C[q, 2])
+			np = 0
+			pp = 0
+			for (m = 1; m <= rows(Q); m++) {
+				if (D.N[Q[m, 1]] == "w:p") {
+					np++
+					if (D.K[Q[m, 1]] == 1) pp = m
+				}
+			}
+			if (pp == 0) continue
+			// text of the cell, simple runs only
+			txt = ""
+			cplx = (np > 1)
+			pa = 0
+			pb = 0
+			ra = 0
+			rb = 0
+			for (m = 1; m <= rows(Q); m++) {
+				if (D.N[Q[m, 1]] != "w:p" | D.K[Q[m, 1]] != 1) continue
+				X = _docx_b2_children(D, Q[m, 1], Q[m, 2])
+				for (x = 1; x <= rows(X); x++) {
+					if (D.N[X[x, 1]] == "w:pPr") {
+						pa = X[x, 1]
+						pb = X[x, 2]
+					}
+					else if (D.K[X[x, 1]] == 4) continue
+					else if (D.K[X[x, 1]] == 3 & (_docx_b2_isanchor(D.N[X[x, 1]]) | D.N[X[x, 1]] == "w:r")) continue
+					else if (D.N[X[x, 1]] == "w:r" & D.K[X[x, 1]] == 1) {
+						if (_docx_b2_run(D, X[x, 1], X[x, 2], xa, xb, IT, IV) == 0) {
+							cplx = 1
+							continue
+						}
+						if (rows(IT) > 0) {
+							if (sum(IT :== 2) > 0) cplx = 1
+							txt = txt + invtokens(select(IV, IT :== 1)', "")
+							if (ra == 0 & xa > 0) {
+								ra = xa
+								rb = xb
+							}
+						}
+					}
+					else cplx = 1
+				}
+			}
+			w = ""
+			if (_docx_smcl_runs(txt, T, F, w) == 0) continue
+			if (cplx) {
+				warn = _docx_join(warn, "cell (" + addr + ")") 
+				continue
+			}
+			fmt = _docx_ts_fmt(D, pa, pb, ra, rb)
+			n++
+			st_strscalar(stub + strofreal(n), txt)
+			st_local("_ts_c" + strofreal(n), addr)
+			st_local("_ts_o" + strofreal(n), fmt)
+		}
+	}
+	st_local("_ts_n", strofreal(n))
+	if (warn != "") st_local("_ts_warn", "markup not applied in " + warn + " (several paragraphs, line breaks, tabs, fields or other content)")
+}
+
+// links in cells: putdocx drops the run format of linked runs (T28), so
+// with markup, bookmarklink() and hyperlink() stay only on the runs without
+// markup format; if every run has one, all runs keep the link (format lost)
+void _docx_cell_linkfix(string scalar s, real scalar n)
+{
+	string colvector T, F, tk
+	string scalar w, o, nm
+	real scalar k, j, nplain
+	w = ""
+	(void) _docx_smcl_runs(s, T, F, w)
+	if (rows(T) != n) return
+	nplain = sum(F :== "")
+	if (nplain == 0 | nplain == n) return
+	for (k = 1; k <= n; k++) {
+		if (F[k] == "") continue
+		tk = _docx_opttok(st_local("_smcl_o" + strofreal(k)))
+		o = ""
+		for (j = 1; j <= rows(tk); j++) {
+			nm = strlower(substr(tk[j], 1, _docx_smcl_nalpha(tk[j])))
+			if (nm == "bookmarklink" | nm == "hyperlink") continue
+			o = _docx_join(o, tk[j])
+		}
+		st_local("_smcl_o" + strofreal(k), o)
+	}
+}
+
+// {&name} symbol, "" if unknown (148 names of help graph_text, Stata 19)
+string scalar _docx_smcl_sym(string scalar name)
+{
+	string rowvector nm
+	real rowvector cp
+	real scalar k
+	// >>> SYMBOLS (generated by smcl_gen_cases.py from smcl_parse_ref.py, do not edit)
+	nm = tokens(
+		"Alpha Beta Gamma Delta Epsilon Zeta Eta Theta Iota Kappa Lambda Mu" +
+		" Nu Xi Omicron Pi Rho Sigma Tau Upsilon Phi Chi Psi Omega" +
+		" alpha beta gamma delta epsilon zeta eta theta thetasym iota kappa lambda" +
+		" mu nu xi omicron pi piv rho sigma sigmaf tau upsilon upsih" +
+		" phi chi psi omega weierp image imaginary real alefsym amp lt gt" +
+		" le ge ne fnof function forall part exist empty nabla isin element" +
+		" notin prod sum minus plusmn plusminus lowast radic sqrt prop infin infinity" +
+		" ang angle and or cap intersect cup union int integral there4 therefore" +
+		" sim cong asymp equiv sub subset sup superset nsub nsubset sube subsete" +
+		" supe supersete oplus otimes perp orthog sdot dot prime Prime frasl larr" +
+		" uarr rarr darr harr crarr lArr uArr rArr dArr hArr trade trademark" +
+		" reg copy copyright bull bullet hellip ellipsis loz lozenge diamond spades clubs" +
+		" hearts diams diamonds degree")
+	cp = (
+		913, 914, 915, 916, 917, 918, 919, 920, 921, 922, 923, 924, 925, 926, 927, 928,
+		929, 931, 932, 933, 934, 935, 936, 937, 945, 946, 947, 948, 949, 950, 951, 952,
+		977, 953, 954, 955, 956, 957, 958, 959, 960, 982, 961, 963, 962, 964, 965, 978,
+		966, 967, 968, 969, 8472, 8465, 8465, 8476, 8501, 38, 60, 62, 8804, 8805, 8800, 402,
+		402, 8704, 8706, 8707, 8709, 8711, 8712, 8712, 8713, 8719, 8721, 8722, 177, 177, 8727, 8730,
+		8730, 8733, 8734, 8734, 8736, 8736, 8743, 8744, 8745, 8745, 8746, 8746, 8747, 8747, 8756, 8756,
+		8764, 8773, 8776, 8801, 8834, 8834, 8835, 8835, 8836, 8836, 8838, 8838, 8839, 8839, 8853, 8855,
+		8869, 8869, 8901, 8901, 8242, 8243, 8260, 8592, 8593, 8594, 8595, 8596, 8629, 8656, 8657, 8658,
+		8659, 8660, 8482, 8482, 174, 169, 169, 8226, 8226, 8230, 8230, 9674, 9674, 9674, 9824, 9827,
+		9829, 9830, 9830, 176)
+	// <<< SYMBOLS
+	for (k = 1; k <= cols(nm); k++) {
+		if (nm[k] == name) return(uchar(cp[k]))
+	}
+	return("")
+}
+
+end
+
