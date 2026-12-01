@@ -3,7 +3,8 @@ d 'DOCX': extended functions for putdocx, with sensitivity-label copying
 d
 d docx simplifies building formatted Word (.docx) reports with putdocx:
 d title page, standardised headings, a table of contents with internal
-d links, zebra-shaded tables, checkpoints and numbered output files.
+d links (whole TOC lines, set at docx save),
+d zebra-shaded tables, checkpoints and numbered output files.
 d Text, titles and table cells may contain SMCL markup as in Stata graphs
 d (bold, italic, underline, superscript, subscript, Greek letters and
 d symbols; colon form {bf:..} and toggles {bf}..{sf}), also in the cells
@@ -14,7 +15,9 @@ d docxlabel (also callable as docx label) copies or reports a Microsoft
 d Purview sensitivity label of a .docx/.xlsx/.pptx file, using only
 d Stata's built-in Java.
 d
-d Requires: Stata version 19
+d Requires: Stata version 16 (docx collect: 17; option nativelink: 18).
+d So far tested on Stata 19 only. Users of Stata 16.0-18.x: please run
+d docx_compat_test.do (net get docx) and report the result.
 d Distribution-Date: 20261201
 d Author: szabobarnaKI, Karolinska Institutet
 d Support: https://github.com/szabobarnaKI/docx/issues
@@ -22,3 +25,4 @@ f docx.ado
 f docx.sthlp
 f docxlabel.ado
 f docxlabel.sthlp
+f docx_compat_test.do

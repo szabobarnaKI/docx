@@ -1,5 +1,5 @@
 {smcl}
-{* *! version 1.4.0  01dec2026}{...}
+{* *! version 1.5.0  01dec2026}{...}
 {findalias asfradohelp}{...}
 {vieweralsosee "" "--"}{...}
 {vieweralsosee "[RPT] putdocx" "help putdocx"}{...}
@@ -11,6 +11,8 @@
 {viewerjumpto "Limitations" "docx##limits"}{...}
 {viewerjumpto "Examples" "docx##example"}{...}
 {viewerjumpto "Stored results" "docx##results"}{...}
+{viewerjumpto "Links in the table of contents" "docx##toclinks"}{...}
+{viewerjumpto "Requirements and compatibility" "docx##compat"}{...}
 {viewerjumpto "Author" "docx##author"}{...}
 {title:Title}
 
@@ -58,7 +60,9 @@ contain {help docx##smcl:SMCL markup} such as {cmd:R{c -(}sup:2{c )-}} or {cmd:{
 {synopt:{opt date}}Adds the current date in ISO format (YYYY-MM-DD).{p_end}
 {synopt:{opt author}}Adds the author name.{p_end}
 {synopt:{opt starttoc}}Adds table of contents at the current point, with within-document links to titles and
-subtitles. Table of contents needs to be "started" before calling {cmd:docx title} and {cmd:docx subtitle}.{p_end}
+subtitles (set by {cmd:docx save}; see {help docx##toclinks:Links in the table of contents}). Table of
+contents needs to be "started" before calling {cmd:docx title}
+and {cmd:docx subtitle}.{p_end}
 {synopt:{opt title}}Inserts the specified text as a title.{p_end}
 {synopt:{opt subtitle}}Inserts the specified text as a subtitle.{p_end}
 {synopt:{opt text}}Adds text with SMCL markup to the current paragraph; same syntax and options as
@@ -66,7 +70,7 @@ subtitles. Table of contents needs to be "started" before calling {cmd:docx titl
 {synopt:{opt table}}Same syntax as {help putdocx table}; SMCL markup in cell text and in the cells of tables filled from
 {cmd:data()}, {cmd:matrix()}, {cmd:etable} or {cmd:mata()}.{p_end}
 {synopt:{opt collect}}Same as {help putdocx collect}; SMCL markup in the cells (for example in variable labels) is
-applied.{p_end}
+applied. Needs Stata 17 or later.{p_end}
 {synopt:{opt paragraph}}Start a new paragraph with default settings
 ({it:halign(left) indent(left,0.5) font("Arial", 11)}).{p_end}
 {synopt:{opt emptylines}}Adds empty lines.{p_end}
@@ -100,6 +104,9 @@ specify page numbers, these will still appear in the table of contents.{p_end}
 {synopt:{opt text(string)}}The text to be added as section title, with SMCL markup. One pair of outer quotes is
 removed.{p_end}
 {synopt:{opt toc}}Add the current title to the table of contents.{p_end}
+{synopt:{opt nat:ivelink}}Requires {opt toc}. Link the table-of-contents line with {cmd:putdocx}'s own bookmarks
+(Stata 18 or later) instead of the default whole-line link, so the document can also be saved with
+{cmd:putdocx save}; see {help docx##toclinks:Links in the table of contents}.{p_end}
 {synopt:{opt page:number(#)}}Add the specified number as page number to the table of contents. Page number needs to be
 specified manually (at least up to Stata version 19.0).{p_end}
 
@@ -107,6 +114,9 @@ specified manually (at least up to Stata version 19.0).{p_end}
 {synopt:{opt text(string)}}The text to be added as section subtitle, with SMCL markup. One pair of outer quotes is
 removed.{p_end}
 {synopt:{opt toc}}Add the current title to the table of contents.{p_end}
+{synopt:{opt nat:ivelink}}Requires {opt toc}. Link the table-of-contents line with {cmd:putdocx}'s own bookmarks
+(Stata 18 or later) instead of the default whole-line link, so the document can also be saved with
+{cmd:putdocx save}; see {help docx##toclinks:Links in the table of contents}.{p_end}
 {synopt:{opt page:number(#)}}Add the specified number as page number to the table of contents. Page number needs to be
 specified manually (at least up to Stata version 19.0).{p_end}
 {synopt:{opt indentation(#)}}In the table of contents, use extra indentation. # must be a nonnegative integer.{p_end}
@@ -179,8 +189,13 @@ document. {cmd:docx} also allows to copy a sensitivity label from an existing do
 {pstd}
 Text written by {cmd:docx} may contain SMCL markup, as in Stata
 graphs: bold, italic, underline, superscript, subscript, Greek letters and other symbols. The markup is applied in the
-document in memory, so the file saved by {cmd:docx save}
-or by a plain {cmd:putdocx save} is the same.
+document in memory.
+
+{pstd}
+Regardless of SMCL formatting, the file saved by {cmd:docx save} and by a plain {cmd:putdocx save} is the same, unless
+a table of contents (TOC) is used. When a TOC is used, the document must be saved with {cmd:docx save}, to avoid
+placemarkers around the title and subtitle texts and to ensure that the TOC links are correct (see
+{help docx##toclinks:Links in the table of contents}; with option {opt nativelink}, {cmd:putdocx save} also works).
 
 {pstd}
 The sensitivity label is copied by {helpb docxlabel}, which is part of this package. It can be called as
@@ -267,7 +282,8 @@ bold.{p_end}
 {phang2}o{space 2}A numeric expression, or a string expression with {opt nformat()}, is passed to {cmd:putdocx}
 unchanged.{p_end}
 {phang2}o{space 2}Text may contain double quotes, backticks, {cmd:$} and Unicode characters; give such text as an
-expression, for example {cmd:docx text (`"He said "hi""')}, or in compound double quotes.{p_end}
+expression, for example a string scalar: after {cmd:scalar q = `"He said "hi""'}, type {cmd:docx text (q)}. Text in
+compound double quotes, {cmd:docx text `"He said "hi""'}, also works.{p_end}
 
 {pstd}
 Where markup is applied:
@@ -303,7 +319,8 @@ read it back, so they take longer than the {cmd:putdocx} commands for large docu
 {phang2}o{space 2}{it:Links in cells}: {cmd:putdocx} drops the run formatting of linked text in table cells. In TOC
 lines and in cells with {opt bookmarklink()} or {opt hyperlink()}, only the parts of the text without markup
 formatting are clickable; the formatted parts keep their format. If the whole text is formatted, the link is kept and
-the formatting is lost.{p_end}
+the formatting is lost. TOC lines are not affected unless option {opt nativelink} is used; see
+{help docx##toclinks:Links in the table of contents}.{p_end}
 {phang2}o{space 2}A later {cmd:putdocx table} {it:tablename}{cmd:(}{it:i}{cmd:,}{it:j}{cmd:) =} ... writes its text as
 it is; use {cmd:docx table} for cells that contain markup.{p_end}
 {phang2}o{space 2}{cmd:docx table} {it:tablename} {cmd:= etable} (as {cmd:putdocx table = etable}) needs the estimation
@@ -357,6 +374,12 @@ space. Use {opt linebreak} to start a new line. A directive cannot span a line b
 {phang}{cmd:. etable}{p_end}
 {phang}{cmd:. docx collect}{p_end}
 
+{pstd}Whole TOC lines as links, also with markup and in Stata 16 and 17 (set by {cmd:docx save}){p_end}
+
+{phang}{cmd:. docx title, text(3 Effect of {c -(}it:x{c )-}) toc}{p_end}
+{phang}{cmd:. docx subtitle, text(3.1 Results for {c -(}&beta{c )-}{c -(}sub:1{c )-}) toc}{p_end}
+{phang}{cmd:. docx save "C:/Project1/Results/report.docx", replace}{p_end}
+
 {pstd}Saving{p_end}
 
 {phang}{cmd:. docx save "C:/Project1/Results/report.docx", replace senslabel("H:/templates/labelled.docx")}{p_end}
@@ -367,7 +390,10 @@ space. Use {opt linebreak} to start a new line. A directive cannot span a line b
 {marker results}{...}
 {title:Stored results}
 
-{pstd}{cmd:docx save} stores {cmd:r(fname)}, the full name of the saved file.{p_end}
+{pstd}{cmd:docx save} stores {cmd:r(fname)}, the full name of the saved file, and, when the document has
+table-of-contents placemarkers, {cmd:r(toc_bookmarks)} and {cmd:r(toc_links)},
+the number of bookmarks set and of TOC lines linked. {cmd:docx checkpoint} stores the same two scalars when it sets
+links in its copy.{p_end}
 
 {pstd}{cmd:docx tableshader} stores {cmd:r(tablename)}, {cmd:r(title)} and {cmd:r(notes)} (yes/no), and the scalar
 {cmd:r(header_rows)}.{p_end}
@@ -378,8 +404,73 @@ space. Use {opt linebreak} to start a new line. A directive cannot span a line b
 {title:AI disclosure}
 
 {pstd}
-The SMCL markup support (version 1.4.0) was developed using substantial work from Claude AI (Anthropic), with
-human supervision.
+This command was developed with substantial help from Claude AI Opus 5.5, with human supervision and thorough
+testing.
+{p_end}
+
+
+{marker toclinks}{...}
+{title:Links in the table of contents}
+
+{pstd}
+By default (since version 1.5.0), every table-of-contents line written by {cmd:docx title} or {cmd:docx subtitle}
+with {opt toc} becomes one link to its title (a Word HYPERLINK field), blanks and formatted parts included, in every
+Stata version. The link cannot be made by {cmd:putdocx}, so {cmd:docx} writes two visible placemarkers,
+{cmd:@@DOCXBM}{it:#}{cmd:@@} at the start of the title and {cmd:@@DOCXLK}{it:#}{cmd:@@} at the end of the TOC line,
+and {cmd:docx save} turns them into the bookmark and the link in the saved file. {cmd:docx checkpoint} does the same
+in its copy; the open document keeps the placemarkers until {cmd:docx save}.
+{p_end}
+
+{pstd}
+{bf:Save such a document with} {cmd:docx save}. Saved with {cmd:putdocx save}, the file contains the placemarkers as
+text and those TOC lines have no links. Setting the links needs Stata's Java (as {cmd:docx label}); if Java cannot be
+used, {cmd:docx save} stops with an error after saving, and the file keeps the placemarkers.
+{p_end}
+
+{pstd}
+With option {opt nativelink}, the line is linked with {cmd:putdocx}'s own bookmarks instead, without placemarkers,
+so {cmd:putdocx save} works: this needs Stata 18 or later (in Stata 16 and 17 the line has no link), and only the
+parts of the line without markup formatting are clickable; if the whole line is formatted, every part is clickable
+but loses its formatting, and each part is a separate link (Word marks only the clicked part as visited). Titles
+with and without {opt nativelink} can be mixed in one document.
+{p_end}
+
+{pstd}
+{cmd:docx save} rewrites {cmd:word/document.xml} in the saved file with Stata's Java and stores
+{cmd:r(toc_bookmarks)} and {cmd:r(toc_links)}, the number of bookmarks set and of TOC lines linked.
+{p_end}
+
+
+{marker compat}{...}
+{title:Requirements and compatibility}
+
+{pstd}
+{cmd:docx} requires Stata 16 or later. Two features need a newer version: the links from the table of contents to the
+titles need Stata 18 only with option {help docx##toclinks:nativelink} (the default whole-line links work in
+every version), and {cmd:docx collect}
+and {cmd:etable} tables need Stata 17 ({cmd:docx collect} stops with error 199 in Stata 16).
+{p_end}
+
+{pstd}
+{bf:So far, docx has been tested on Stata 19 only.} The minimum version is set to 16 because the commands it uses
+exist there, but {cmd:docx} also uses two undocumented parts of {cmd:putdocx}: its document handle (global
+{cmd:ST__DOCX_ID}, in {cmd:docx checkpoint}) and the Mata function {cmd:_docx_table_get_info()} (in the header-row
+detection of {cmd:docx tableshader} and when it applies SMCL markup in tables). {cmd:docx} checks for both and stops
+with a clear message if they are missing; markup in tables filled by {cmd:putdocx} is then left as it is, with a
+note. They may also work differently in older versions. If you use Stata 16.0 to 18.x, please run the
+compatibility test and report the result, so that the minimum version can be set as low as it really works. The test
+is included in the package:
+{p_end}
+
+{phang}{cmd:. cd "}{it:an empty folder}{cmd:"}{p_end}
+{phang}{cmd:. net get docx, from("https://raw.githubusercontent.com/szabobarnaKI/docx/main/")}{p_end}
+{phang}{cmd:. do docx_compat_test.do}{p_end}
+
+{pstd}
+It writes {cmd:docx_compat_test.log} and a sample report {cmd:docx_compat_test.docx} in the current folder. Please
+attach the log, and say whether the sample report opens in Word without an error message, in the {cmd:docx} thread
+on Statalist or in an issue at {browse "https://github.com/szabobarnaKI/docx/issues"}. Reports that everything passed
+are just as useful.
 {p_end}
 
 

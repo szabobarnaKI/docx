@@ -1,13 +1,15 @@
-*! version 1.4.0  01dec2026 (SMCL toggles {bf} {it} {ul} {sup} {sub} {sf} {rm} {reset} and {sf:} {rm:} spans; 1.3.0: SMCL markup in docx text, titles, TOC, docx table, docx collect; save option senslabel())
+*! version 1.5.0  01dec2026 (TOC links over the whole entry, set at docx save and docx checkpoint; nativelink = putdocx links; no link on the empty TOC line; 1.4.1: minimum Stata 16: TOC links need 18, docx collect needs 17; 1.4.0: SMCL toggles {bf} {it} {ul} {sup} {sub} {sf} {rm} {reset} and {sf:} {rm:} spans; 1.3.0: SMCL markup in docx text, titles, TOC, docx table, docx collect; save option senslabel())
 *! docx: extended functions for putdocx; docx label forwards to docxlabel
 //capture program drop docx
 program define docx, rclass
-	version 19.0
+	version 16
 	if "`1'"!="" {
 		local subcmd=subinstr("`1'",",","",.)
 	    if inlist(strlower("`subcmd'"),"open","begin","start") {
 			syntax anything, [*]
 		    capture putdocx clear
+			// forget forcelink placemarkers of an earlier document
+			global DOCX_FL ""
 			putdocx begin, footer(footer1) margin(all,0.5) `options'
 			putdocx paragraph, tofooter(footer1) halign(center)
 			putdocx pagenumber
@@ -41,6 +43,13 @@ program define docx, rclass
 		}
 	    else if inlist(strlower("`1'"),"checkpoint,","checkpoint") {
 		    save_checkpoint_docx `0'
+			// TOC links in the copy (internal checkpoints call
+			// save_checkpoint_docx directly and keep the placemarkers)
+			if "$DOCX_FL"=="1" {
+				syntax anything, name(string) [replace]
+				docx_forcelink `"`name'"'
+				return add
+			}
 		}
 		else if inlist(strlower("`1'"),"starttoc,","starttoc") {
 			syntax [anything], [nopage *]
@@ -106,7 +115,11 @@ program define save_docx, rclass
 	// two forms:
 	//   docx save filename [, replace append[()] <other putdocx save options> SENSlabel() rc]
 	//   docx save, path() filestub() [SENSlabel() rc]  (numbered: stub1.docx, stub2.docx, ...)
-	syntax anything(everything) [, path(string) filestub(string) SENSlabel(string) rc *]
+	syntax anything(everything) [, path(string) filestub(string) SENSlabel(string) rc FORCElink *]
+	if "`forcelink'"!="" {
+		display as error "option forcelink not allowed"
+		exit 198
+	}
 	gettoken sub fname : anything
 	local fname = strtrim(`"`fname'"')
 	if `"`fname'"' != "" {
@@ -138,11 +151,25 @@ program define save_docx, rclass
 		local fname "`path'/`filestub'`x'.docx"
 		putdocx save "`fname'"
 	}
+	// TOC links (1.5.0, always): placemarkers of docx title/subtitle ..., toc
+	// -> bookmarks and HYPERLINK fields over the whole TOC entries (all Stata
+	// versions); nothing to do for documents without placemarkers
+	local fl_run = ("$DOCX_FL"=="1")
+	if `fl_run' {
+		docx_forcelink `"`fname'"'
+		local fl_bm = r(toc_bookmarks)
+		local fl_lk = r(toc_links)
+	}
+	global DOCX_FL ""
 	// copy a security label from an example file, if requested
 	if `"`senslabel'"'!="" {
 		`=cond("`rc'"=="","quietly","")' docxlabel "`fname'", from(`"`senslabel'"')
 	}
 	// return information
+	if `fl_run' {
+		return scalar toc_bookmarks = `fl_bm'
+		return scalar toc_links = `fl_lk'
+	}
 	return local fname="`fname'"
 end
 
@@ -152,6 +179,7 @@ program define save_checkpoint_docx
 		confirm new file `"`name'"'
 	}
 	
+	docx_chk_internals
 	mata: fname = st_local("name")
 	mata: doc_id = strtoreal(st_global("ST__DOCX_ID"))
 	mata: rc = _docx_save(doc_id, fname, 1)
@@ -179,6 +207,11 @@ program define tbl_shader, rclass
 	else {
 		local rowmax=r(nrows)
 		if `headerrow'<0 {
+			capture noisily docx_chk_internals, table
+			if _rc {
+				display as error "docx tableshader: the number of header rows cannot be detected in this Stata version; specify headerrow(#)"
+				exit 199
+			}
 			quietly save_checkpoint_docx, name("`c(tmpdir)'chkpoint.docx") replace
 			quietly find_docx_tbl_header, fname("`c(tmpdir)'chkpoint.docx") tbl(`tbl')
 			local headerrow=r(headerrowcount)
@@ -205,32 +238,59 @@ program define tbl_shader, rclass
 	return scalar header_rows=`headerrow'
 end
 
+// TOC link mode of docx title/subtitle (1.5.0): the whole-line link
+// (internally "forcelink") is the only scheme besides nativelink: every toc
+// line gets placemarkers that docx save / docx checkpoint turn into a HYPERLINK
+// field + heading bookmark; nativelink gives putdocx's own links (Stata 18+,
+// plain putdocx save works).
+// r(forcelink) = "forcelink" or ""
+program define docx_linkmode, rclass
+	syntax , [toc(string) nativelink]
+	if "`nativelink'"!="" & "`toc'"=="" {
+		display as error "option nativelink requires option toc"
+		exit 198
+	}
+	return local forcelink = cond("`toc'"!="" & "`nativelink'"=="", "forcelink", "")
+end
+
 program define paragraph_title
-	syntax anything, text(string asis) [toc PAGEnumber(integer -1)]
+	syntax anything, text(string asis) [toc PAGEnumber(integer -1) NATivelink]
+	docx_linkmode, toc(`toc') `nativelink'
+	local forcelink `"`r(forcelink)'"'
 	tempname sc
 	mata: st_strscalar(st_local("sc"), _docx_unquote(st_local("text")))
 	if "`toc'"!="" {
 	    //paragraph title needs to be added to table of contents
 		//if pagenumber==-1, no pagenumber shall be entered
-		addtocline, csc(`sc') page(`pagenumber') indentation(0)
-		local book_mark="bookmark(toc_bm`=r(toc_row)')"
+		addtocline, csc(`sc') page(`pagenumber') indentation(0) `forcelink'
+		local flrow = r(toc_row)
+		// bookmark() needs Stata 18; older versions get the TOC line without link;
+		// forcelink (default): placemarker now, bookmark at docx save / checkpoint
+		if "`forcelink'"=="" & c(stata_version)>=18 local book_mark="bookmark(toc_bm`flrow')"
 	}
 	putdocx paragraph, halign(left) font("Arial", 13)
+	if "`forcelink'"!="" putdocx text ("@@DOCXBM`flrow'@@")
 	smcl_putruns `sc', bold `book_mark'
 	scalar drop `sc'
 end
 
 program define subparagraph_title
-	syntax anything, text(string asis) [toc PAGEnumber(integer -1) indentation(integer 1)]
+	syntax anything, text(string asis) [toc PAGEnumber(integer -1) indentation(integer 1) NATivelink]
+	docx_linkmode, toc(`toc') `nativelink'
+	local forcelink `"`r(forcelink)'"'
 	tempname sc
 	mata: st_strscalar(st_local("sc"), _docx_unquote(st_local("text")))
 	if "`toc'"!="" {
 	    //paragraph title needs to be added to table of contents
 		//if pagenumber==-1, no pagenumber shall be entered
-		addtocline, csc(`sc') page(`pagenumber') indentation(`indentation')
-		local book_mark="bookmark(toc_bm`=r(toc_row)')"
+		addtocline, csc(`sc') page(`pagenumber') indentation(`indentation') `forcelink'
+		local flrow = r(toc_row)
+		// bookmark() needs Stata 18; older versions get the TOC line without link;
+		// forcelink (default): placemarker now, bookmark at docx save / checkpoint
+		if "`forcelink'"=="" & c(stata_version)>=18 local book_mark="bookmark(toc_bm`flrow')"
 	}
 	putdocx paragraph, halign(left) font("Arial", 11)
+	if "`forcelink'"!="" putdocx text ("@@DOCXBM`flrow'@@")
 	smcl_putruns `sc', bold `book_mark'
 	scalar drop `sc'
 end
@@ -242,7 +302,7 @@ end
 
 program define addtocline, rclass
 	// contents(): literal text; csc(): name of a string scalar with the text (exact)
-	syntax, page(integer) indentation(integer) [contents(string asis) csc(name)]
+	syntax, page(integer) indentation(integer) [contents(string asis) csc(name) forcelink]
 	//if page==-1, no pagenumber shall be entered
 	quietly putdocx describe toc
 	local y=r(nrows)
@@ -254,16 +314,108 @@ program define addtocline, rclass
 	if "`page'"!="-1" {
 		putdocx table toc(`y1',`x0')=("`page'"), colspan(2)
 	}
+	// bookmarklink() needs Stata 18 (putdocx bookmarks); older versions: no link
+	// forcelink (default): no putdocx link; a placemarker run at the end of the cell
+	// is replaced at docx save / checkpoint by one HYPERLINK field over the cell
+	// the empty line under the TOC header (docx starttoc) gets no link: there is
+	// no heading with bookmark toc_bm2 (up to 1.5.0 it linked to a missing bookmark)
+	local bml
+	if "`forcelink'"=="" & c(stata_version)>=18 & !("`csc'"=="" & strtrim(`"`contents'"')=="") {
+		local bml "bookmarklink(toc_bm`y1')"
+	}
 	if "`csc'"!="" {
 		// SMCL runs; bookmarklink() on every run keeps every run linked (P18 P3)
-		smcl_putcell `csc', docxcell(toc(`y1',`x')) docxquiet colspan(`x1') bookmarklink(toc_bm`y1')
+		smcl_putcell `csc', docxcell(toc(`y1',`x')) docxquiet colspan(`x1') `bml'
 	}
-	else putdocx table toc(`y1',`x')=("`contents'"), colspan(`x1') bookmarklink(toc_bm`y1')
+	else putdocx table toc(`y1',`x')=("`contents'"), colspan(`x1') `bml'
+	if "`forcelink'"!="" {
+		putdocx table toc(`y1',`x')=("@@DOCXLK`y1'@@"), append
+		global DOCX_FL "1"
+	}
 	return scalar toc_row=`y1'
+end
+
+program define docx_abspath
+	// absolute path with / (Java resolves relative paths against the folder
+	// Stata started in, not c(pwd))
+	args path
+	local p = subinstr(`"`path'"', "\", "/", .)
+	if !(substr(`"`p'"', 1, 1) == "/" | regexm(`"`p'"', "^[A-Za-z]:/")) {
+		local p = subinstr(c(pwd), "\", "/", .) + "/" + `"`p'"'
+	}
+	c_local docx_path `"`p'"'
+end
+
+program define docx_forcelink, rclass
+	// docx save / docx checkpoint (TOC links): in word/document.xml of the saved file, the run
+	// @@DOCXBM#@@ in a heading becomes bookmarkStart toc_bm# (bookmarkEnd at the
+	// end of the paragraph), and the run @@DOCXLK#@@ in a TOC cell is removed and
+	// all runs of that cell paragraph become the result of one Word field
+	// HYPERLINK \l "toc_bm#", with the Hyperlink character style (their
+	// formatting is kept).
+	// Works in every Stata version (no putdocx bookmarks needed). Zip I/O in Java.
+	args file
+	docx_abspath `"`file'"'
+	local fl_zip `"`docx_path'"'
+	confirm file `"`fl_zip'"'
+	local fl_part "word/document.xml"
+	tempfile fl_xml fl_new fl_out
+	local fl_rc 692
+	local fl_msg "Java call did not run"
+	capture noisily java: DocxZipJ.extract();
+	if _rc {
+		display as error "docx (TOC links): the Java part could not be called (rc " _rc "); links not set"
+		exit _rc
+	}
+	if "`fl_rc'"!="0" {
+		display as error `"docx (TOC links): `fl_msg'"'
+		exit `fl_rc'
+	}
+	mata: _docx_fl_file(st_local("fl_xml"), st_local("fl_new"))
+	if "`_fl_changed'"=="1" {
+		local fl_rc 692
+		capture noisily java: DocxZipJ.replace();
+		if _rc | "`fl_rc'"!="0" {
+			display as error `"docx (TOC links): `fl_msg' (rc `=_rc'); links not set"'
+			exit 692
+		}
+		capture copy `"`fl_out'"' `"`fl_zip'"', replace
+		if _rc {
+			display as error `"docx (TOC links): could not write `fl_zip' (rc `=_rc'); is the file open in Word?"'
+			exit 603
+		}
+	}
+	if `_fl_bad' {
+		display as text "{p}note: docx (TOC links): `_fl_bad' placemarker(s) not in the expected place were removed without setting a link{p_end}"
+	}
+	if `_fl_bm' != `_fl_lk' {
+		display as text "{p}note: docx (TOC links): `_fl_bm' heading bookmark(s) but `_fl_lk' table-of-contents link(s){p_end}"
+	}
+	return scalar toc_bookmarks = `_fl_bm'
+	return scalar toc_links = `_fl_lk'
+end
+
+program define docx_chk_internals
+	// _docx_save() and the other [M-5] _docx*() functions are documented (Stata 13+);
+	// not documented: the putdocx global ST__DOCX_ID (document handle) and
+	// _docx_table_get_info() (table index) -> check them, clear message if missing
+	syntax [, table]
+	if `"$ST__DOCX_ID"'=="" {
+		display as error "docx: putdocx document handle (global ST__DOCX_ID) not found in Stata " c(stata_version) "; is a document open?"
+		exit 199
+	}
+	if "`table'"!="" {
+		capture mata: mata which _docx_table_get_info()
+		if _rc {
+			display as error "docx: the putdocx internal _docx_table_get_info() is not available in Stata " c(stata_version)
+			exit 199
+		}
+	}
 end
 
 program define find_table_index, rclass
 	syntax anything(name=tblname)
+	docx_chk_internals, table
 	
 	mata: tbl = st_local("tblname")
 	mata: doc_id = strtoreal(st_global("ST__DOCX_ID"))
@@ -450,6 +602,10 @@ end
 program define docx_collect_cmd
 	// docx collect [, putdocx collect options]: putdocx collect, then the cells
 	// with markup are rewritten; without tablename() it gets the name _docxcN
+	if c(stata_version)<17 {
+		display as error "docx collect requires Stata 17 or later (putdocx collect); this is Stata " c(stata_version)
+		exit 199
+	}
 	mata: _docx_collect_opt(st_local("0"), "")
 	local tname `"`_t_tn'"'
 	if `"`tname'"'=="" {
@@ -466,6 +622,12 @@ program define docx_smcl_table, rclass
 	// (data(), matrix(), etable, collect): finds the cells with recognised
 	// markup in a checkpoint copy and rewrites them at once with putdocx
 	syntax name(name=tname)
+	capture docx_chk_internals, table
+	if _rc {
+		display as text "{p}note: SMCL markup in the cells of table `tname' not applied: putdocx internals that docx needs for this are missing in Stata " c(stata_version) "{p_end}"
+		return scalar n_cells = 0
+		exit
+	}
 	quietly find_table_index `tname'
 	local idx = r(tbl_index)
 	local ck "`c(tmpdir)'docx_smcl_tscan.docx"
@@ -595,7 +757,7 @@ end
 * No backticks, dollar signs or comment openers in Mata strings: the ado is
 * macro-expanded at load.
 * ---------------------------------------------------------------------------
-version 19.0
+version 16
 mata:
 
 struct _docx_smcl_state {
@@ -2030,5 +2192,298 @@ string scalar _docx_smcl_sym(string scalar name)
 	return("")
 }
 
+
+// ---------------------------------------------------------------------------
+// forcelink (docx save ..., forcelink): placemarker runs -> bookmarks / links
+// ---------------------------------------------------------------------------
+// read document.xml, rewrite, write it (only if something changed);
+// locals _fl_bm _fl_lk _fl_bad _fl_changed
+void _docx_fl_file(string scalar fin, string scalar fout)
+{
+	string scalar s, t
+	real scalar fh, nbm, nlk, nbad
+	s = _docx_b2_read(fin)
+	nbm = 0
+	nlk = 0
+	nbad = 0
+	t = _docx_fl_rewrite(s, nbm, nlk, nbad)
+	st_local("_fl_bm", strofreal(nbm))
+	st_local("_fl_lk", strofreal(nlk))
+	st_local("_fl_bad", strofreal(nbad))
+	st_local("_fl_changed", "0")
+	if (t != s) {
+		if (fileexists(fout)) unlink(fout)
+		fh = fopen(fout, "w")
+		fwrite(fh, t)
+		fclose(fh)
+		st_local("_fl_changed", "1")
+	}
+}
+
+// last start of pat that begins before position upto (searched in a window
+// of 100000 bytes before upto; 0 if none)
+real scalar _docx_fl_lastpos(string scalar s, string scalar pat, real scalar upto)
+{
+	real scalar a, k, last
+	string scalar w
+	a = upto - 100000
+	if (a < 1) a = 1
+	w = substr(s, a, upto - a)
+	last = 0
+	k = strpos(w, pat)
+	while (k > 0) {
+		last = k
+		k = strpos(substr(w, last + 1, .), pat)
+		if (k > 0) k = k + last
+	}
+	if (last == 0) return(0)
+	return(a + last - 1)
+}
+
+// first start of pat at or after position from (0 if none)
+real scalar _docx_fl_nextpos(string scalar s, string scalar pat, real scalar from)
+{
+	real scalar k
+	k = strpos(substr(s, from, .), pat)
+	if (k == 0) return(0)
+	return(from + k - 1)
+}
+
+// largest w:id="#" in the document (-1 if none)
+real scalar _docx_fl_maxid(string scalar s)
+{
+	real scalar k, j, v, m
+	string scalar r, pat
+	pat = "w:id=" + char(34)
+	m = -1
+	r = s
+	k = strpos(r, pat)
+	while (k > 0) {
+		r = substr(r, k + 6, .)
+		j = strpos(r, char(34))
+		if (j > 1) {
+			v = strtoreal(substr(r, 1, j - 1))
+			if (v < . & v > m) m = v
+		}
+		k = strpos(r, pat)
+	}
+	return(m)
+}
+
+// add the Hyperlink character style as first rPr child of every <w:r> in b
+string scalar _docx_fl_style(string scalar b)
+{
+	string scalar out, rest, st, rpr
+	real scalar k, j, e
+	st = "<w:rStyle w:val=" + char(34) + "Hyperlink" + char(34) + "/>"
+	out = ""
+	rest = b
+	k = strpos(rest, "<w:r>")
+	while (k > 0) {
+		out = out + substr(rest, 1, k + 4)
+		rest = substr(rest, k + 5, .)
+		j = strpos(rest, "<")
+		if (j > 0 & substr(rest, j, 7) == "<w:rPr>") {
+			e = strpos(rest, "</w:rPr>")
+			rpr = substr(rest, j, e - j)
+			if (strpos(rpr, "<w:rStyle") == 0) {
+				out = out + substr(rest, 1, j + 6) + st
+				rest = substr(rest, j + 7, .)
+			}
+		}
+		else out = out + "<w:rPr>" + st + "</w:rPr>"
+		k = strpos(rest, "<w:r>")
+	}
+	return(out + rest)
+}
+
+// the whole TOC line as ONE link: a Word HYPERLINK field (\l = bookmark) whose
+// result is the paragraph's runs, each with the Hyperlink style added.
+// History: one <w:hyperlink> around several runs -> Word follows a click only on
+// the first run (P27); one <w:hyperlink> per run works, but Word marks only the
+// clicked part as visited; the field acts as a single link over runs and blanks
+// (P28, 2026-12-01, user's Word check; also how Word itself links TOC lines).
+string scalar _docx_fl_links(string scalar b, string scalar anchor)
+{
+	string scalar q, f
+	q = char(34)
+	f = "<w:r><w:fldChar w:fldCharType=" + q + "begin" + q + "/></w:r>" +
+	    "<w:r><w:instrText xml:space=" + q + "preserve" + q + "> HYPERLINK " + char(92) + "l " + q + anchor + q + " </w:instrText></w:r>" +
+	    "<w:r><w:fldChar w:fldCharType=" + q + "separate" + q + "/></w:r>"
+	return(f + _docx_fl_style(b) + "<w:r><w:fldChar w:fldCharType=" + q + "end" + q + "/></w:r>")
+}
+
+// marker number after position k of "@@DOCXBM"/"@@DOCXLK" ("" if malformed)
+string scalar _docx_fl_num(string scalar s, real scalar k)
+{
+	real scalar j
+	string scalar num
+	j = strpos(substr(s, k + 8, 12), "@@")
+	if (j < 2) return("")
+	num = substr(s, k + 8, j - 1)
+	if (strtoreal(num) >= . | strtoreal(num) != floor(strtoreal(num)) | strtoreal(num) < 1) return("")
+	if (strofreal(strtoreal(num)) != num) return("")
+	return(num)
+}
+
+string scalar _docx_fl_rewrite(string scalar s0, real scalar nbm, real scalar nlk, real scalar nbad)
+{
+	string scalar s, num, mk, q, body
+	real scalar k, rs, re, pe, ps, cs, pp, id, ok
+	q = char(34)
+	s = s0
+	id = _docx_fl_maxid(s) + 1
+	// headings: marker run -> bookmarkStart, bookmarkEnd at the paragraph end
+	k = strpos(s, "@@DOCXBM")
+	while (k > 0) {
+		ok = 0
+		num = _docx_fl_num(s, k)
+		if (num != "") {
+			mk = "@@DOCXBM" + num + "@@"
+			rs = _docx_fl_lastpos(s, "<w:r>", k)
+			re = _docx_fl_nextpos(s, "</w:r>", k)
+			pe = _docx_fl_nextpos(s, "</w:p>", k)
+			ps = _docx_fl_lastpos(s, "<w:p>", k)
+			if (rs > 0 & re > 0 & pe > re & ps > 0 & ps < rs) {
+				if (strpos(substr(s, rs, re - rs), ">" + mk + "</w:t>") > 0 &
+				    _docx_fl_lastpos(s, "</w:r>", k) < rs) ok = 1
+			}
+		}
+		if (ok) {
+			re = re + 6
+			s = substr(s, 1, rs - 1) +
+			    "<w:bookmarkStart w:name=" + q + "toc_bm" + num + q + " w:id=" + q + strofreal(id) + q + "/>" +
+			    substr(s, re, pe - re) +
+			    "<w:bookmarkEnd w:id=" + q + strofreal(id) + q + "/>" +
+			    substr(s, pe, .)
+			id++
+			nbm++
+		}
+		else {
+			nbad++
+			s = substr(s, 1, k - 1) + substr(s, k + 8, .)
+		}
+		k = strpos(s, "@@DOCXBM")
+	}
+	// TOC cells: marker run removed, the paragraph content becomes one HYPERLINK field
+	k = strpos(s, "@@DOCXLK")
+	while (k > 0) {
+		ok = 0
+		num = _docx_fl_num(s, k)
+		if (num != "") {
+			mk = "@@DOCXLK" + num + "@@"
+			rs = _docx_fl_lastpos(s, "<w:r>", k)
+			re = _docx_fl_nextpos(s, "</w:r>", k)
+			pe = _docx_fl_nextpos(s, "</w:p>", k)
+			ps = _docx_fl_lastpos(s, "<w:p>", k)
+			if (rs > 0 & re > 0 & pe > re & ps > 0 & ps < rs) {
+				if (strpos(substr(s, rs, re - rs), ">" + mk + "</w:t>") > 0 &
+				    _docx_fl_lastpos(s, "</w:r>", k) < rs &
+				    _docx_fl_lastpos(s, "</w:p>", k) < ps) ok = 1
+			}
+		}
+		if (ok) {
+			// content starts after </w:pPr> if the paragraph has properties
+			cs = ps + 5
+			pp = strpos(substr(s, ps, rs - ps), "</w:pPr>")
+			if (pp > 0) cs = ps + pp - 1 + 8
+			re = re + 6
+			body = substr(s, cs, rs - cs) + substr(s, re, pe - re)
+			if (strpos(body, "<w:hyperlink") > 0 | strpos(body, "<w:fldChar") > 0) {
+				// already linked (should not happen): only drop the marker run
+				s = substr(s, 1, rs - 1) + substr(s, re, .)
+				nbad++
+			}
+			else {
+				s = substr(s, 1, cs - 1) + _docx_fl_links(body, "toc_bm" + num) + substr(s, pe, .)
+				nlk++
+			}
+		}
+		else {
+			nbad++
+			s = substr(s, 1, k - 1) + substr(s, k + 8, .)
+		}
+		k = strpos(s, "@@DOCXLK")
+	}
+	return(s)
+}
+
 end
 
+java:
+class DocxZipJ {
+    // zip I/O for docx save, forcelink (Java 8 compatible: no readAllBytes/transferTo)
+    static String rc = "0";
+    static String msg = "";
+
+    static void done() {
+        com.stata.sfi.Macro.setLocal("fl_rc", rc);
+        com.stata.sfi.Macro.setLocal("fl_msg", msg);
+    }
+
+    static void copy(java.io.InputStream in, java.io.OutputStream out) throws java.io.IOException {
+        byte[] buf = new byte[65536];
+        int n;
+        while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+    }
+
+    static void extract() {
+        rc = "0";
+        msg = "";
+        try {
+            String zip = com.stata.sfi.Macro.getLocal("fl_zip");
+            String part = com.stata.sfi.Macro.getLocal("fl_part");
+            String out = com.stata.sfi.Macro.getLocal("fl_xml");
+            try (java.util.zip.ZipFile z = new java.util.zip.ZipFile(zip)) {
+                java.util.zip.ZipEntry e = z.getEntry(part);
+                if (e == null) throw new Exception("part " + part + " not found in " + zip);
+                try (java.io.InputStream in = z.getInputStream(e);
+                     java.io.OutputStream os = new java.io.BufferedOutputStream(new java.io.FileOutputStream(out))) {
+                    copy(in, os);
+                }
+            }
+        } catch (Throwable t) {
+            rc = "692";
+            msg = String.valueOf(t);
+        }
+        done();
+    }
+
+    static void replace() {
+        rc = "0";
+        msg = "";
+        try {
+            String zip = com.stata.sfi.Macro.getLocal("fl_zip");
+            String part = com.stata.sfi.Macro.getLocal("fl_part");
+            String in = com.stata.sfi.Macro.getLocal("fl_new");
+            String out = com.stata.sfi.Macro.getLocal("fl_out");
+            boolean found = false;
+            try (java.util.zip.ZipFile z = new java.util.zip.ZipFile(zip);
+                 java.util.zip.ZipOutputStream zo = new java.util.zip.ZipOutputStream(
+                     new java.io.BufferedOutputStream(new java.io.FileOutputStream(out)))) {
+                java.util.Enumeration<? extends java.util.zip.ZipEntry> en = z.entries();
+                while (en.hasMoreElements()) {
+                    java.util.zip.ZipEntry e = en.nextElement();
+                    if (e.isDirectory()) continue;
+                    java.util.zip.ZipEntry ne = new java.util.zip.ZipEntry(e.getName());
+                    if (e.getTime() > 0) ne.setTime(e.getTime());
+                    zo.putNextEntry(ne);
+                    if (e.getName().equals(part)) {
+                        try (java.io.InputStream is = new java.io.FileInputStream(in)) { copy(is, zo); }
+                        found = true;
+                    }
+                    else {
+                        try (java.io.InputStream is = z.getInputStream(e)) { copy(is, zo); }
+                    }
+                    zo.closeEntry();
+                }
+            }
+            if (!found) throw new Exception("part " + part + " not found in " + zip);
+        } catch (Throwable t) {
+            rc = "692";
+            msg = String.valueOf(t);
+        }
+        done();
+    }
+}
+end

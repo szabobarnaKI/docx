@@ -9,9 +9,9 @@
 - **One-line document setup** – `docx begin` opens a new document with 0.5-inch margins and centred page numbers in the footer.
 - **Title page helpers** – main title, date and author with a standard layout.
 - **Standardised headings** – `docx title` and `docx subtitle` give uniform section and subsection headings.
-- **Table of contents with internal links** – `docx starttoc` inserts a TOC; each heading added with the `toc` option gets a TOC line that links to it.
+- **Table of contents with internal links** – `docx starttoc` inserts a TOC; each heading added with the `toc` option gets a TOC line that links to it: the whole line is one link (a Word HYPERLINK field), blanks and formatted parts included, in every Stata version (set by `docx save`).
 - **Zebra-shaded tables** – `docx tableshader` shades the header rows and every other body row of a `putdocx` table, and detects the number of header rows itself.
-- **SMCL markup** – bold, italic, underline, superscript, subscript, Greek letters and symbols in `docx text`, titles, TOC lines, table cells, and the cells of `data()`, `matrix()`, `etable` and `collect` tables (for example from variable labels). Applied in memory: a plain `putdocx save` gives the same file.
+- **SMCL markup** – bold, italic, underline, superscript, subscript, Greek letters and symbols in `docx text`, titles, TOC lines, table cells, and the cells of `data()`, `matrix()`, `etable` and `collect` tables (for example from variable labels). Applied in memory: regardless of markup, `docx save` and a plain `putdocx save` give the same file, unless a table of contents is used. With a TOC, save with `docx save`; otherwise the file keeps placemarkers around the title/subtitle texts and the TOC links are not correct (with `nativelink`, `putdocx save` also works).
 - **Checkpoints** – `docx checkpoint` writes the document to disk without closing it, so you can look at intermediate output and keep editing.
 - **Never overwrite old output** – `docx save, path() filestub()` adds a running number to the file name (`report1.docx`, `report2.docx`, …); `docx save filename` saves to an exact name, like `putdocx save`.
 - **Sensitivity labels** – `docx label` (or `docxlabel` on its own) copies a Microsoft Purview sensitivity label from an already-labelled file, so Word opens the Stata output as labelled and editable instead of read-only. `docx save, senslabel()` (abbreviation `sens()`) does this as part of saving.
@@ -19,7 +19,8 @@
 
 ## Requirements
 
-- Stata **19** or later.
+- Stata **16** or later. The links from the table of contents to the headings work in every version (set by `docx save`); only option `nativelink` (putdocx's own links) needs Stata **18**; `docx collect` and `etable` tables need Stata **17**.
+- **So far, `docx` has been tested on Stata 19 only.** See [Compatibility test](#compatibility-test-stata-16-18) below – if you use Stata 16.0 to 18.x, your feedback decides how low the minimum version can be set.
 - The label functions use only Stata's built-in Java (`java.util.zip`). They do not start Word, PowerShell, VBScript or any other program, so they also work where these are blocked by IT policy.
 
 ## Installation
@@ -32,6 +33,25 @@ help docx
 This installs `docx` and `docxlabel` with their help files. To update later, run the same `net install` line again.
 
 > `docxlabel.ado` contains a Java class and must be loaded by autoloading from the ado-path (which `net install` takes care of). Do not `run` or `do` the ado-file: an ado-file has its own Java instance, and the command would then fail with a "class not found" error.
+
+## Compatibility test (Stata 16–18)
+
+The minimum version is set to 16 because the commands `docx` uses exist there, but `docx` also relies on two undocumented parts of `putdocx` (its document handle `ST__DOCX_ID`, used by checkpoints, and `_docx_table_get_info()`, used by the header-row detection in `tableshader` and for markup in tables) that may be missing or behave differently in older versions. The package therefore includes a test do-file. If you use **Stata 16.0 to 18.x**, please run it after installing `docx`:
+
+```stata
+cd "C:/some/empty/folder"
+net get docx, from("https://raw.githubusercontent.com/szabobarnaKI/docx/main/")
+do docx_compat_test.do
+```
+
+It runs 14 short tests in a temporary folder and writes `docx_compat_test.log` and a sample report `docx_compat_test.docx` in the current folder. If your organisation uses sensitivity labels, first set `global DOCX_COMPAT_LABELFILE "<a .docx that already has your label>"`, so the sample report gets it. It runs `clear all`, so it stops first if you have unsaved data or an open `putdocx` document. The log contains only the Stata version, the operating system, the `docx` version and the test results.
+
+Please report the result – a report that everything passed is just as useful – either in the `docx` thread on Statalist or in a [GitHub issue](https://github.com/szabobarnaKI/docx/issues):
+
+1. attach `docx_compat_test.log`;
+2. say whether `docx_compat_test.docx` opens in Word without an error message, and whether its table-of-contents lines are clickable (the default whole-line links, so they should be in every version).
+
+The `version` statement will then be set to the lowest version that is known to work.
 
 ## Quick start
 
@@ -84,18 +104,18 @@ Subcommand names are not case-sensitive.
 | `author, text()` | Author line: centred, Arial 16, italic. |
 | `date` | Today's date as a centred paragraph, in `YYYY-MM-DD` format. |
 | `starttoc` `[, nopage]` | Inserts a table of contents at the current position. `nopage` leaves out the "Page" column heading. Must come **before** any `title`/`subtitle` that uses `toc`. |
-| `title, text()` `[toc page(#)]` | Section heading: left-aligned, Arial 13, bold. `toc` adds a linked line to the table of contents; `page(#)` writes that page number in the TOC. |
-| `subtitle, text()` `[toc page(#) indentation(#)]` | Subsection heading: left-aligned, Arial 11, bold. `indentation(#)` sets how far its TOC line is indented (default 1). |
+| `title, text()` `[toc page(#) nativelink]` | Section heading: left-aligned, Arial 13, bold. `toc` adds a line to the table of contents, linked to the heading (set by `docx save`); `page(#)` writes that page number in the TOC; `nativelink` uses `putdocx`'s own link instead, see [Links in the table of contents](#links-in-the-table-of-contents). |
+| `subtitle, text()` `[toc page(#) indentation(#) nativelink]` | Subsection heading: left-aligned, Arial 11, bold. `indentation(#)` sets how far its TOC line is indented (default 1). |
 | `text "text"` \| `(exp)` `[, options]` | Text with SMCL markup in the current paragraph. Same syntax and options as `putdocx text`; `bold`, `italic`, `underline[()]` and `script()` act as if they enclosed the whole text. Numeric expressions and `nformat()` go to `putdocx text` unchanged. |
 | `table name(i,j) = "text"` \| `(exp)` `[, options]` | Cell text with SMCL markup; cell options (`colspan()`, `halign()`, `shading()`, …) are applied once, font options to every run. |
 | `table name = data()`\|`matrix()`\|`etable`\|`mata()` `[, options]` | `putdocx table`, then the cells whose text has markup are rewritten. Any other `docx table` form goes to `putdocx table` unchanged. |
-| `collect` `[, options]` | `putdocx collect`, then the cells whose text has markup are rewritten. |
+| `collect` `[, options]` | `putdocx collect`, then the cells whose text has markup are rewritten. Needs Stata 17. |
 | `paragraph` | New paragraph in the body style: left-aligned, 0.5-inch left indent, Arial 11. |
 | `emptylines, lines(#)` | Adds `#` line breaks to the current paragraph. |
 | `tableshader, tbl(name)` `[headerrow(#) title notes color1() color2()]` | Shades the header rows of table `name` in `color1` and every other body row in `color2` (defaults `navajowhite` and `antiquewhite`; same format as `shading()` in `putdocx table`). The number of header rows is read from the table unless `headerrow(#)` is given. Use `title` / `notes` when the first / last row holds a table title / notes that should not be shaded. |
 | `checkpoint, name()` `[replace]` | Writes the current document to `name` and keeps it open for further editing. |
-| `save filename` `[, putdocx save options senslabel() rc]` | Saves to exactly `filename` (`.docx` added if there is no extension) and closes the document. Other options go to `putdocx save`. |
-| `save, path() filestub()` `[senslabel() rc]` | Saves the document as `path/filestubN.docx`, where `N` is the first number not yet used, and closes it. `senslabel(file)` copies the label of a labelled file into the new one; `rc` shows the output of that step. |
+| `save filename` `[, putdocx save options senslabel() rc]` | Saves to exactly `filename` (`.docx` added if there is no extension), sets the table-of-contents links and closes the document. Other options go to `putdocx save`. |
+| `save, path() filestub()` `[senslabel() rc]` | Saves the document as `path/filestubN.docx`, where `N` is the first number not yet used, and closes it. `senslabel(file)` copies the label of a labelled file into the new one; `rc` shows the output of that step. Both forms set the table-of-contents links. |
 | `label` *target* `[, from() saving() replace]` | Copies or reports a sensitivity label – the same as `docxlabel`, see below. |
 | *anything else* | Passed unchanged to `putdocx`. |
 
@@ -154,6 +174,22 @@ Limitations:
 - A later native `putdocx table name(i,j) = …` writes its text as it is; use `docx table` for cells with markup.
 - `char(10)` is passed through as in `putdocx` (Word shows a space); use `linebreak`. A directive cannot span a line break or cell boundary.
 
+## Links in the table of contents
+
+Since version 1.5.0, every TOC line written with `toc` is one link to its heading (a Word HYPERLINK field), blanks and formatted parts included, in **every** Stata version:
+
+```stata
+docx title, text(3 Effect of {it:x}) toc
+docx subtitle, text(3.1 Results for {&beta}{sub:1}) toc
+docx save "report.docx", replace
+```
+
+`putdocx` cannot make this link, so `docx` writes two visible placemarkers – `@@DOCXBM#@@` at the start of the heading and `@@DOCXLK#@@` at the end of the TOC line – and `docx save` turns them into the bookmark and the link in the saved file (with Stata's Java). `docx checkpoint` does the same in its copy; the open document keeps the placemarkers until `docx save`.
+
+**Save such a document with `docx save`.** Saved with `putdocx save`, the file contains the placemarkers as text and those TOC lines have no links.
+
+With `nativelink`, the line is linked with `putdocx`'s own bookmarks instead, without placemarkers (so `putdocx save` works): this needs Stata 18, and `putdocx` drops the formatting of linked text in table cells, so only the parts of a line without markup formatting are clickable; if the whole line is formatted, every part is clickable but loses its formatting, and each part is a separate link (Word marks only the clicked part as visited). Headings with and without `nativelink` can be mixed.
+
 ## Sensitivity labels: `docx label` / `docxlabel`
 
 In organisations that require sensitivity labels, Word opens a `putdocx` file without a label as read-only. `docx label` copies the label metadata from any file that already has the right label (for example a template saved from Word), so that Word opens the new file as labelled and editable.
@@ -185,7 +221,7 @@ Limitations: only the label metadata is copied – visual markings that a label 
 
 | Subcommand | Results in `r()` |
 |---|---|
-| `docx save` | `r(fname)` – full name of the saved file |
+| `docx save` | `r(fname)` – full name of the saved file; if the document has TOC placemarkers also `r(toc_bookmarks)` and `r(toc_links)` – number of bookmarks set and of TOC lines linked; `docx checkpoint` stores the same two when it sets links |
 | `docx tableshader` | `r(tablename)`; `r(title)`, `r(notes)` (`yes`/`no`); `r(header_rows)` (scalar) |
 | `docx label`, `docxlabel` | scalars `r(found)` (1 if a label was found), `r(nprops)` (number of `MSIP_Label_*` properties), `r(labelinfo)` (1 if `LabelInfo.xml` is present); macros `r(name)` (label name, if stored), `r(labelid)`, `r(siteid)` (tenant id), `r(file)`, and when copying `r(source)`, `r(saved)` |
 
@@ -194,7 +230,7 @@ Limitations: only the label metadata is copied – visual markings that a label 
 - **TOC page numbers are set by hand.** `putdocx` cannot tell on which page a heading ends up (as of Stata 19), so give `page(#)` yourself or leave it out. The links from the TOC to the headings work either way. In Word you can also replace the table with a native Word TOC after saving.
 - **`docx begin` discards any unsaved document** that is open in `putdocx`.
 - **Automatic header-row detection** in `tableshader` uses the repeating-header-row flags that `putdocx table …, headerrow(#)` writes. For tables made without `headerrow()`, give `docx tableshader, … headerrow(#)`.
-- `checkpoint` and the header-row detection use undocumented internals of Stata's `putdocx`; they may need updating in future Stata versions.
+- `checkpoint` uses the documented Mata function `_docx_save()` together with `putdocx`'s document handle (the undocumented global `ST__DOCX_ID`); the header-row detection in `tableshader` and the markup in tables that `putdocx` fills also use the undocumented `_docx_table_get_info()`. `docx` checks for them and stops with a clear message (or, for markup in filled tables, leaves the cells unchanged with a note) if a Stata version does not have them.
 - Heading and title text goes inside `text()`; one pair of outer quotes is removed, so `text(My title)` and `text("My title")` are the same. Avoid double quotes within the text.
 
 ## Repository contents
@@ -203,6 +239,7 @@ Limitations: only the label metadata is copied – visual markings that a label 
 |---|---|
 | `docx.ado`, `docx.sthlp` | The `docx` command and its help file |
 | `docxlabel.ado`, `docxlabel.sthlp` | The `docxlabel` command (also `docx label`) and its help file |
+| `docx_compat_test.do` | Compatibility test for Stata 16–18 (`net get docx`) |
 | `docx.pkg`, `stata.toc` | Package description used by `net install` |
 
 ## Help
@@ -211,6 +248,6 @@ After installation, type `help docx` and `help docxlabel` in Stata.
 
 ## AI disclosure
 
-The SMCL markup support (version 1.4.0) was developed using substantial work from Claude AI (Anthropic), with human supervision.
+This command was developed with substantial help from Claude AI Opus 5.5, with human supervision and thorough testing.
 
 Barna Szabó-Söderberg, Karolinska Institutet
