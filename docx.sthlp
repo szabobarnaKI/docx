@@ -378,7 +378,7 @@ space. Use {opt linebreak} to start a new line. A directive cannot span a line b
 {title:AI disclosure}
 
 {pstd}
-The SMCL markup support (versions 1.3.0 and 1.4.0) was developed using substantial work from Claude AI (Anthropic), with
+The SMCL markup support (version 1.4.0) was developed using substantial work from Claude AI (Anthropic), with
 human supervision.
 {p_end}
 

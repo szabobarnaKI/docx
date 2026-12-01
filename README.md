@@ -211,6 +211,6 @@ After installation, type `help docx` and `help docxlabel` in Stata.
 
 ## AI disclosure
 
-The SMCL markup support (versions 1.3.0 and 1.4.0) was developed using substantial work from Claude AI (Anthropic), with human supervision.
+The SMCL markup support (version 1.4.0) was developed using substantial work from Claude AI (Anthropic), with human supervision.
 
 Barna Szabó-Söderberg, Karolinska Institutet
