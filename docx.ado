@@ -1,4 +1,4 @@
-*! version 1.5.0  01dec2026 (TOC links over the whole entry, set at docx save and docx checkpoint; nativelink = putdocx links; no link on the empty TOC line; 1.4.1: minimum Stata 16: TOC links need 18, docx collect needs 17; 1.4.0: SMCL toggles {bf} {it} {ul} {sup} {sub} {sf} {rm} {reset} and {sf:} {rm:} spans; 1.3.0: SMCL markup in docx text, titles, TOC, docx table, docx collect; save option senslabel())
+*! version 1.6.0  02dec2026 (font(fspec) as in putdocx paragraph and bold/italic switches in maintitle/author/title/subtitle; document font Arial 11 by default, its name used by docx paragraphs and the TOC; starttoc font() headsize() rowsize(); 1.5.0: TOC links over the whole entry, set at docx save and docx checkpoint; nativelink = putdocx links; no link on the empty TOC line; 1.4.1: minimum Stata 16: TOC links need 18, docx collect needs 17; 1.4.0: SMCL toggles {bf} {it} {ul} {sup} {sub} {sf} {rm} {reset} and {sf:} {rm:} spans; 1.3.0: SMCL markup in docx text, titles, TOC, docx table, docx collect; save option senslabel())
 *! docx: extended functions for putdocx; docx label forwards to docxlabel
 //capture program drop docx
 program define docx, rclass
@@ -10,7 +10,12 @@ program define docx, rclass
 		    capture putdocx clear
 			// forget forcelink placemarkers of an earlier document
 			global DOCX_FL ""
-			putdocx begin, footer(footer1) margin(all,0.5) `options'
+			// document font: Arial 11 unless font() is given; its name is the
+			// default of docx titles, author, date, paragraph and the TOC
+			global DOCX_TOCFONT ""
+			global DOCX_TOCSIZE ""
+			docx_docfont, `options'
+			putdocx begin, footer(footer1) margin(all,0.5) `docx_bopts'
 			putdocx paragraph, tofooter(footer1) halign(center)
 			putdocx pagenumber
 		}
@@ -18,7 +23,8 @@ program define docx, rclass
 		    main_title `0'
 		}
 		else if strlower("`1'")=="date" {
-			putdocx paragraph, halign(center) font("Arial", 16)
+			mata: st_local("pf", _docx_fontopt("", _docx_docfontname(), "16"))
+			putdocx paragraph, halign(center) font(`pf')
 			// numeric daily date, so nformat() applies (it has no effect on strings)
 			putdocx text (date(c(current_date),"DMY")), nformat(%tdCCYY-NN-DD)
 		}
@@ -32,7 +38,8 @@ program define docx, rclass
 		    subparagraph_title `0'
 		}
 	    else if strlower("`1'")=="paragraph" {
-			putdocx paragraph, halign(left) indent(left,0.5) font("Arial", 11)
+			mata: st_local("pf", _docx_fontopt("", _docx_docfontname(), "11"))
+			putdocx paragraph, halign(left) indent(left,0.5) font(`pf')
 		}
 		else if inlist(strlower("`1'"),"emptylines,","emptylines") {
 		    empty_lines `0'
@@ -52,11 +59,20 @@ program define docx, rclass
 			}
 		}
 		else if inlist(strlower("`1'"),"starttoc,","starttoc") {
-			syntax [anything], [nopage *]
+			syntax [anything], [nopage FONT(string asis) HEADsize(real 13) ROWsize(real 11) *]
+			// TOC font: name from font() or the document font; header and row sizes
+			// separate; the font of titles (their font() option) is not used here
+			if `headsize'<=0 | `rowsize'<=0 {
+				display as error "docx starttoc: headsize() and rowsize() must be positive"
+				exit 198
+			}
+			mata: st_local("tn", _docx_tocfontname(st_local("font")))
+			global DOCX_TOCFONT `"`tn'"'
+			global DOCX_TOCSIZE "`rowsize'"
 			putdocx table toc=(1,18), layout(fixed) border(all,nil) cellmargin(bottom,0.125)
-			putdocx table toc(.,.), font(Arial, 11)
-			if !("`page'"=="nopage") putdocx table toc(1,17)=("Page"), colspan(2) font(Arial, 13) bold
-			putdocx table toc(1,1)=("Contents"), colspan(16) font(Arial, 13) bold
+			putdocx table toc(.,.), font("`tn'", `rowsize')
+			if !("`page'"=="nopage") putdocx table toc(1,17)=("Page"), colspan(2) font("`tn'", `headsize') bold
+			putdocx table toc(1,1)=("Contents"), colspan(16) font("`tn'", `headsize') bold
 			addtocline, contents( ) page(-1) indentation(0)
 		}
 	    else if inlist(strlower("`1'"),"tableshader,","tableshader") {
@@ -97,17 +113,35 @@ program define docx, rclass
 	else display "{txt}Error. Type of action not defined.{break}Define {it:open}, {it:maintitle}, {it:author}, {it:date}, {it:text}, {it:table}, {it:collect}, {it:title}, {it:subtitle}, {it:paragraph}, {it:emptylines}, {it:starttoc}, {it:tableshader}, {it:checkpoint}, {it:save} or {it:label}. You can also use docx with putdocx options."
 end
 
+program define docx_docfont
+	// docx open: font() of putdocx begin, default "Arial", 11; posts its name in
+	// global DOCX_FONTNAME and the putdocx begin options in local docx_bopts
+	syntax [, FONT(string asis) *]
+	if `"`font'"'=="" local font `""Arial", 11"'
+	mata: st_global("DOCX_FONTNAME", _docx_fontname(st_local("font")))
+	c_local docx_bopts `"`options' font(`font')"'
+end
+
 program define main_title
-	syntax anything, text(string asis) [newline]
+	// italic by default (noitalic), bold adds bold
+	syntax anything, text(string asis) [newline FONT(string asis) BOLD noITALic]
+	// font(fspec) as in putdocx paragraph (passed unchanged); default: document
+	// font name, size 24
+	mata: st_local("pf", _docx_fontopt("", _docx_docfontname(), "24"))
+	if `"`font'"'!="" local pf `"`font'"'
+	local runfont
 	if "`newline'"!="newline" {
-		putdocx paragraph, halign(center) font("Arial", 24)
+		putdocx paragraph, halign(center) font(`pf')
 	}
 	else {
 		putdocx text (""), linebreak(1)
+		// continues the paragraph: a font() given here goes on the runs
+		if `"`font'"'!="" local runfont `"font(`pf')"'
 	}
+	local fmt = cond("`italic'"=="noitalic", "", "italic")
 	tempname sc
 	mata: st_strscalar(st_local("sc"), _docx_unquote(st_local("text")))
-	smcl_putruns `sc', italic
+	smcl_putruns `sc', `fmt' `bold' `runfont'
 	scalar drop `sc'
 end
 
@@ -186,11 +220,17 @@ program define save_checkpoint_docx
 end
 
 program define main_author
-	syntax anything, text(string asis)
-	putdocx paragraph, halign(center) font("Arial", 16)
+	// italic by default (noitalic), bold adds bold
+	syntax anything, text(string asis) [FONT(string asis) BOLD noITALic]
+	// font(fspec) as in putdocx paragraph (passed unchanged); default: document
+	// font name, size 16
+	mata: st_local("pf", _docx_fontopt("", _docx_docfontname(), "16"))
+	if `"`font'"'!="" local pf `"`font'"'
+	putdocx paragraph, halign(center) font(`pf')
+	local fmt = cond("`italic'"=="noitalic", "", "italic")
 	tempname sc
 	mata: st_strscalar(st_local("sc"), _docx_unquote(st_local("text")))
-	smcl_putruns `sc', italic
+	smcl_putruns `sc', `fmt' `bold'
 	scalar drop `sc'
 end
 
@@ -254,7 +294,8 @@ program define docx_linkmode, rclass
 end
 
 program define paragraph_title
-	syntax anything, text(string asis) [toc PAGEnumber(integer -1) NATivelink]
+	// bold by default (nobold), italic adds italic; the TOC keeps its own font
+	syntax anything, text(string asis) [toc PAGEnumber(integer -1) NATivelink FONT(string asis) noBOLD ITALic]
 	docx_linkmode, toc(`toc') `nativelink'
 	local forcelink `"`r(forcelink)'"'
 	tempname sc
@@ -268,14 +309,20 @@ program define paragraph_title
 		// forcelink (default): placemarker now, bookmark at docx save / checkpoint
 		if "`forcelink'"=="" & c(stata_version)>=18 local book_mark="bookmark(toc_bm`flrow')"
 	}
-	putdocx paragraph, halign(left) font("Arial", 13)
+	// font(fspec) as in putdocx paragraph (passed unchanged); default: document
+	// font name, size 13
+	mata: st_local("pf", _docx_fontopt("", _docx_docfontname(), "13"))
+	if `"`font'"'!="" local pf `"`font'"'
+	putdocx paragraph, halign(left) font(`pf')
 	if "`forcelink'"!="" putdocx text ("@@DOCXBM`flrow'@@")
-	smcl_putruns `sc', bold `book_mark'
+	local fmt = cond("`bold'"=="nobold", "", "bold")
+	smcl_putruns `sc', `fmt' `italic' `book_mark'
 	scalar drop `sc'
 end
 
 program define subparagraph_title
-	syntax anything, text(string asis) [toc PAGEnumber(integer -1) indentation(integer 1) NATivelink]
+	// bold by default (nobold), italic adds italic; the TOC keeps its own font
+	syntax anything, text(string asis) [toc PAGEnumber(integer -1) indentation(integer 1) NATivelink FONT(string asis) noBOLD ITALic]
 	docx_linkmode, toc(`toc') `nativelink'
 	local forcelink `"`r(forcelink)'"'
 	tempname sc
@@ -289,9 +336,14 @@ program define subparagraph_title
 		// forcelink (default): placemarker now, bookmark at docx save / checkpoint
 		if "`forcelink'"=="" & c(stata_version)>=18 local book_mark="bookmark(toc_bm`flrow')"
 	}
-	putdocx paragraph, halign(left) font("Arial", 11)
+	// font(fspec) as in putdocx paragraph (passed unchanged); default: document
+	// font name, size 11
+	mata: st_local("pf", _docx_fontopt("", _docx_docfontname(), "11"))
+	if `"`font'"'!="" local pf `"`font'"'
+	putdocx paragraph, halign(left) font(`pf')
 	if "`forcelink'"!="" putdocx text ("@@DOCXBM`flrow'@@")
-	smcl_putruns `sc', bold `book_mark'
+	local fmt = cond("`bold'"=="nobold", "", "bold")
+	smcl_putruns `sc', `fmt' `italic' `book_mark'
 	scalar drop `sc'
 end
 
@@ -311,8 +363,15 @@ program define addtocline, rclass
 	local x=`indentation'+1
 	local x1=r(ncols)-2-`indentation'
 	putdocx table toc(`y',.), addrows(1)
+	// TOC row font (docx starttoc): name and row size; new rows get no font
+	// from the table, so every cell call sets it
+	local tfn `"$DOCX_TOCFONT"'
+	if `"`tfn'"'=="" mata: st_local("tfn", _docx_docfontname())
+	local tfs "$DOCX_TOCSIZE"
+	if "`tfs'"=="" local tfs 11
+	local tf `"font("`tfn'", `tfs')"'
 	if "`page'"!="-1" {
-		putdocx table toc(`y1',`x0')=("`page'"), colspan(2)
+		putdocx table toc(`y1',`x0')=("`page'"), colspan(2) `tf'
 	}
 	// bookmarklink() needs Stata 18 (putdocx bookmarks); older versions: no link
 	// forcelink (default): no putdocx link; a placemarker run at the end of the cell
@@ -325,9 +384,12 @@ program define addtocline, rclass
 	}
 	if "`csc'"!="" {
 		// SMCL runs; bookmarklink() on every run keeps every run linked (P18 P3)
-		smcl_putcell `csc', docxcell(toc(`y1',`x')) docxquiet colspan(`x1') `bml'
+		smcl_putcell `csc', docxcell(toc(`y1',`x')) docxquiet colspan(`x1') `bml' `tf'
 	}
-	else putdocx table toc(`y1',`x')=("`contents'"), colspan(`x1') `bml'
+	else putdocx table toc(`y1',`x')=("`contents'"), colspan(`x1') `bml' `tf'
+	// nativelink: putdocx drops font() on linked cell runs (T28), and a later
+	// no-text font() call does not reach them either (T44 run 2026-12-02): such
+	// lines show the document default font (documented limitation)
 	if "`forcelink'"!="" {
 		putdocx table toc(`y1',`x')=("@@DOCXLK`y1'@@"), append
 		global DOCX_FL "1"
@@ -1180,6 +1242,80 @@ string scalar _docx_unquote(string scalar s)
 		if (substr(t, 1, 1) == char(34) & substr(t, L, 1) == char(34)) return(substr(t, 2, L - 2))
 	}
 	return(s)
+}
+
+// font spec "name [, size [, colour]]" -> its parts, split at commas outside
+// double quotes; the name without one pair of outer quotes
+string rowvector _docx_fontparts(string scalar s)
+{
+	string rowvector p
+	string scalar c, ch
+	real scalar i, inq
+	p = J(1, 0, "")
+	c = ""
+	inq = 0
+	for (i = 1; i <= strlen(s); i++) {
+		ch = substr(s, i, 1)
+		if (ch == char(34)) inq = !inq
+		if (ch == "," & !inq) {
+			p = p, strtrim(c)
+			c = ""
+		}
+		else c = c + ch
+	}
+	p = p, strtrim(c)
+	p[1] = strtrim(_docx_unquote(p[1]))
+	return(p)
+}
+
+// the font name of a font spec ("" if none given)
+string scalar _docx_fontname(string scalar spec)
+{
+	string rowvector p
+	p = _docx_fontparts(spec)
+	return(p[1])
+}
+
+// document font name (docx open), Arial if docx open was not used
+string scalar _docx_docfontname()
+{
+	string scalar n
+	n = st_global("DOCX_FONTNAME")
+	return(n == "" ? "Arial" : n)
+}
+
+// font() argument for a docx paragraph: "name", size[, colour]; the parts the
+// user left out (empty or missing) take the defaults
+string scalar _docx_fontopt(string scalar spec, string scalar defname, string scalar defsize)
+{
+	string rowvector p
+	string scalar nm, sz, col
+	p = _docx_fontparts(spec)
+	if (cols(p) > 3) {
+		errprintf("font(): at most a font name, a size and a colour\n")
+		exit(198)
+	}
+	nm = p[1]
+	if (nm == "") nm = defname
+	sz = ""
+	if (cols(p) >= 2) sz = p[2]
+	if (sz == "") sz = defsize
+	col = ""
+	if (cols(p) >= 3) col = p[3]
+	if (col != "") col = ", " + col
+	return(char(34) + nm + char(34) + ", " + sz + col)
+}
+
+// docx starttoc font(): a font name only (sizes: headsize(), rowsize())
+string scalar _docx_tocfontname(string scalar spec)
+{
+	string rowvector p
+	p = _docx_fontparts(spec)
+	if (cols(p) > 1) {
+		errprintf("docx starttoc: font() takes a font name only; use headsize() and rowsize() for the sizes\n")
+		exit(198)
+	}
+	return(p[1] == "" ? _docx_docfontname() : p[1])
 }
 
 // split the raw line "text <arg> [, opts]" at the first comma outside quotes

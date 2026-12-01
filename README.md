@@ -99,18 +99,18 @@ Subcommand names are not case-sensitive.
 
 | Subcommand | What it does |
 |---|---|
-| `begin` (also `open`, `start`) | Clears any document in memory and starts a new one with 0.5-inch margins and a centred page number in the footer. Other options are passed to `putdocx begin` (e.g. `landscape`, `pagesize()`). |
-| `maintitle, text()` `[newline]` | Main title: centred, Arial 24, italic. `newline` continues the previous main-title paragraph on a new line (for titles of several lines). |
-| `author, text()` | Author line: centred, Arial 16, italic. |
-| `date` | Today's date as a centred paragraph, in `YYYY-MM-DD` format. |
-| `starttoc` `[, nopage]` | Inserts a table of contents at the current position. `nopage` leaves out the "Page" column heading. Must come **before** any `title`/`subtitle` that uses `toc`. |
-| `title, text()` `[toc page(#) nativelink]` | Section heading: left-aligned, Arial 13, bold. `toc` adds a line to the table of contents, linked to the heading (set by `docx save`); `page(#)` writes that page number in the TOC; `nativelink` uses `putdocx`'s own link instead, see [Links in the table of contents](#links-in-the-table-of-contents). |
-| `subtitle, text()` `[toc page(#) indentation(#) nativelink]` | Subsection heading: left-aligned, Arial 11, bold. `indentation(#)` sets how far its TOC line is indented (default 1). |
+| `begin` (also `open`, `start`) | Clears any document in memory and starts a new one with 0.5-inch margins and a centred page number in the footer. Document font `font("Arial", 11)` unless `font(name[, size[, color]])` is given; its font name is also the default of the headings, the author line, the date, `paragraph` and the table of contents. Other options are passed to `putdocx begin` (e.g. `landscape`, `pagesize()`). |
+| `maintitle, text()` `[newline font() bold noitalic]` | Main title: centred, document font, 24 pt, italic. `newline` continues the previous main-title paragraph on a new line (for titles of several lines). |
+| `author, text()` `[font() bold noitalic]` | Author line: centred, document font, 16 pt, italic. |
+| `date` | Today's date as a centred paragraph (document font, 16 pt), in `YYYY-MM-DD` format. |
+| `starttoc` `[, nopage font() headsize(#) rowsize(#)]` | Inserts a table of contents at the current position. `nopage` leaves out the "Page" column heading. `font(name)` sets its font name (default: the document font name; the `font()` of headings does not change the TOC), `headsize(#)` the size of the header row (default 13), `rowsize(#)` the size of the TOC lines (default 11). Lines written with `nativelink` show the document font and size instead (`putdocx` drops the font of linked text in table cells). Must come **before** any `title`/`subtitle` that uses `toc`. |
+| `title, text()` `[toc page(#) nativelink font() nobold italic]` | Section heading: left-aligned, document font, 13 pt, bold. `toc` adds a line to the table of contents, linked to the heading (set by `docx save`); `page(#)` writes that page number in the TOC; `nativelink` uses `putdocx`'s own link instead, see [Links in the table of contents](#links-in-the-table-of-contents). |
+| `subtitle, text()` `[toc page(#) indentation(#) nativelink font() nobold italic]` | Subsection heading: left-aligned, document font, 11 pt, bold. `indentation(#)` sets how far its TOC line is indented (default 1). |
 | `text "text"` \| `(exp)` `[, options]` | Text with SMCL markup in the current paragraph. Same syntax and options as `putdocx text`; `bold`, `italic`, `underline[()]` and `script()` act as if they enclosed the whole text. Numeric expressions and `nformat()` go to `putdocx text` unchanged. |
 | `table name(i,j) = "text"` \| `(exp)` `[, options]` | Cell text with SMCL markup; cell options (`colspan()`, `halign()`, `shading()`, …) are applied once, font options to every run. |
 | `table name = data()`\|`matrix()`\|`etable`\|`mata()` `[, options]` | `putdocx table`, then the cells whose text has markup are rewritten. Any other `docx table` form goes to `putdocx table` unchanged. |
 | `collect` `[, options]` | `putdocx collect`, then the cells whose text has markup are rewritten. Needs Stata 17. |
-| `paragraph` | New paragraph in the body style: left-aligned, 0.5-inch left indent, Arial 11. |
+| `paragraph` | New paragraph in the body style: left-aligned, 0.5-inch left indent, document font, 11 pt. |
 | `emptylines, lines(#)` | Adds `#` line breaks to the current paragraph. |
 | `tableshader, tbl(name)` `[headerrow(#) title notes color1() color2()]` | Shades the header rows of table `name` in `color1` and every other body row in `color2` (defaults `navajowhite` and `antiquewhite`; same format as `shading()` in `putdocx table`). The number of header rows is read from the table unless `headerrow(#)` is given. Use `title` / `notes` when the first / last row holds a table title / notes that should not be shaded. |
 | `checkpoint, name()` `[replace]` | Writes the current document to `name` and keeps it open for further editing. |
@@ -120,6 +120,18 @@ Subcommand names are not case-sensitive.
 | *anything else* | Passed unchanged to `putdocx`. |
 
 Paths and file names in `path()`, `filestub()` and `name()` should be in double quotes (or compound double quotes).
+
+### Fonts of headings
+
+`font(fspec)` on `maintitle`, `author`, `title` and `subtitle` works as in `putdocx paragraph` (`fspec` = `fontname[, size[, color]]`) and replaces the default font of that one paragraph (the document font name and the size above). `bold`/`noitalic` (main title, author) and `nobold`/`italic` (title, subtitle) switch the default emphasis. The table of contents keeps its own font (`starttoc` options).
+
+```stata
+docx open, font("Calibri", 11)
+docx starttoc, font("Cambria") headsize(12) rowsize(10)
+docx maintitle, text(Annual report) font("Cambria", 28) bold noitalic
+docx title, text(1 Results) toc font("Cambria", 14, darkblue)
+docx subtitle, text(1.1 Survival) toc nobold italic
+```
 
 ## SMCL markup
 

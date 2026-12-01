@@ -1,5 +1,5 @@
 {smcl}
-{* *! version 1.5.0  01dec2026}{...}
+{* *! version 1.6.0  02dec2026}{...}
 {findalias asfradohelp}{...}
 {vieweralsosee "" "--"}{...}
 {vieweralsosee "[RPT] putdocx" "help putdocx"}{...}
@@ -53,7 +53,10 @@ contain {help docx##smcl:SMCL markup} such as {cmd:R{c -(}sup:2{c )-}} or {cmd:{
 {synopthdr}
 {synoptline}
 {syntab:docx_spec}
-{synopt:{opt begin}}Initiates a new docx document with page numbers in the footer.{p_end}
+{synopt:{opt begin}}Initiates a new docx document with page numbers in the footer. The document font is Arial 11
+unless {opt font()} is given; its font name is also used by the headings, the author line, the
+date, {cmd:docx paragraph}
+and the table of contents.{p_end}
 {synopt:{opt start}}See {cmd:begin}{p_end}
 {synopt:{opt open}}See {cmd:begin}{p_end}
 {synopt:{opt maintitle}}Adds the specified text as main title to the current page.{p_end}
@@ -72,7 +75,7 @@ and {cmd:docx subtitle}.{p_end}
 {synopt:{opt collect}}Same as {help putdocx collect}; SMCL markup in the cells (for example in variable labels) is
 applied. Needs Stata 17 or later.{p_end}
 {synopt:{opt paragraph}}Start a new paragraph with default settings
-({it:halign(left) indent(left,0.5) font("Arial", 11)}).{p_end}
+({it:halign(left) indent(left,0.5)}, the document font name, size 11).{p_end}
 {synopt:{opt emptylines}}Adds empty lines.{p_end}
 {synopt:{opt tableshader}}Shades every other line in a table, to improve readability.{p_end}
 {synopt:{opt checkpoint}}Stores the document as docx file, but without closing the putdocx session. Thus, you can
@@ -86,19 +89,43 @@ file names. Both forms accept {opt senslabel()} and {opt rc}.{p_end}
 {synopt:{it:everything else}}What is not defined above is passed forward to {cmd:putdocx} without change, thus
 {cmd:docx} acts as an abbreviation to {cmd:putdocx}.{p_end}
 {synoptline}
+{syntab:begin options}
+{synopt:{opt font}{cmd:(}{it:{help putdocx_paragraph##fspec:fspec}}{cmd:)}}The document font, as in
+{help putdocx begin}; default {cmd:font("Arial", 11)}. The font name in {it:fspec} is the default font name of the
+headings, the
+author line, the date, {cmd:docx paragraph} and the table of contents.{p_end}
+{synopt:{it:putdocx begin options}}All other options of {help putdocx begin}.{p_end}
+
 {syntab:maintitle options}
 {synopt:{opt text(string)}}The text to be added as main title, with SMCL markup. One pair of outer quotes is removed. By
 default, this starts a new paragraph.{p_end}
 {synopt:{opt newline}}Continue the last paragraph in a new line, without starting a new paragraph. Recommended if the
 main title needs to have multiple rows.{p_end}
+{synopt:{opt font}{cmd:(}{it:{help putdocx_paragraph##fspec:fspec}}{cmd:)}}Font of this main title. As in
+{help putdocx paragraph}; replaces the default font of this paragraph (the document font name, size 24). With
+{opt newline}, the font applies to the new
+line only.{p_end}
+{synopt:{opt bold}}Bold main title (default: not bold).{p_end}
+{synopt:{opt noital:ic}}Main title not in italics (default: italics).{p_end}
 
 {syntab:author options}
 {synopt:{opt text(string)}}The text to be added as author name, with SMCL markup. One pair of outer quotes is
 removed.{p_end}
+{synopt:{opt font}{cmd:(}{it:{help putdocx_paragraph##fspec:fspec}}{cmd:)}}Font of the author line. As in
+{help putdocx paragraph}; replaces the default font of this paragraph (the document font name, size 16).{p_end}
+{synopt:{opt bold}}Bold author line (default: not bold).{p_end}
+{synopt:{opt noital:ic}}Author line not in italics (default: italics).{p_end}
 
 {syntab:starttoc options}
 {synopt:{opt nopage}}Do not fill the page column title in the table of contents. If you add titles and subtitles and
 specify page numbers, these will still appear in the table of contents.{p_end}
+{synopt:{opt font(fontname)}}Font name of the table of contents (default: the document font name); a name only, the
+sizes are
+set by {opt headsize()} and {opt rowsize()}. The {opt font()}
+options of {cmd:title} and {cmd:subtitle} do not change the table of contents. Lines written with {opt nativelink}
+show the document font and size instead, because {cmd:putdocx} drops the font of linked text in table cells.{p_end}
+{synopt:{opt head:size(#)}}Font size of the header row ("Contents" and "Page"); default 13.{p_end}
+{synopt:{opt row:size(#)}}Font size of the table-of-contents lines; default 11.{p_end}
 
 {syntab:title options}
 {synopt:{opt text(string)}}The text to be added as section title, with SMCL markup. One pair of outer quotes is
@@ -109,6 +136,12 @@ removed.{p_end}
 {cmd:putdocx save}; see {help docx##toclinks:Links in the table of contents}.{p_end}
 {synopt:{opt page:number(#)}}Add the specified number as page number to the table of contents. Page number needs to be
 specified manually (at least up to Stata version 19.0).{p_end}
+{synopt:{opt font}{cmd:(}{it:{help putdocx_paragraph##fspec:fspec}}{cmd:)}}Font of this heading. As in
+{help putdocx paragraph}; replaces the default font of this paragraph (the document font name, size 13). The table of
+contents keeps its own font
+(see {cmd:starttoc}).{p_end}
+{synopt:{opt nobold}}Heading not in bold (default: bold).{p_end}
+{synopt:{opt ital:ic}}Heading in italics (default: not italic).{p_end}
 
 {syntab:subtitle options}
 {synopt:{opt text(string)}}The text to be added as section subtitle, with SMCL markup. One pair of outer quotes is
@@ -120,6 +153,12 @@ removed.{p_end}
 {synopt:{opt page:number(#)}}Add the specified number as page number to the table of contents. Page number needs to be
 specified manually (at least up to Stata version 19.0).{p_end}
 {synopt:{opt indentation(#)}}In the table of contents, use extra indentation. # must be a nonnegative integer.{p_end}
+{synopt:{opt font}{cmd:(}{it:{help putdocx_paragraph##fspec:fspec}}{cmd:)}}Font of this heading. As in
+{help putdocx paragraph}; replaces the default font of this paragraph (the document font name, size 11). The table of
+contents keeps its own font
+(see {cmd:starttoc}).{p_end}
+{synopt:{opt nobold}}Heading not in bold (default: bold).{p_end}
+{synopt:{opt ital:ic}}Heading in italics (default: not italic).{p_end}
 
 {syntab:text options}
 {synopt:{it:putdocx text options}}All options of
@@ -358,6 +397,14 @@ space. Use {opt linebreak} to start a new line. A directive cannot span a line b
 {pstd}SMCL markup{p_end}
 
 {phang}{cmd:. docx title, text(2 Effect of {c -(}it:x{c )-} on {c -(}&beta{c )-}{c -(}sub:2{c )-}) toc}{p_end}
+
+{pstd}Fonts{p_end}
+
+{phang}{cmd:. docx open, font("Calibri", 11)}{p_end}
+{phang}{cmd:. docx starttoc, font("Cambria") headsize(12) rowsize(10)}{p_end}
+{phang}{cmd:. docx maintitle, text(Annual report) font("Cambria", 28) bold noitalic}{p_end}
+{phang}{cmd:. docx title, text(1 Results) toc font("Cambria", 14, darkblue)}{p_end}
+{phang}{cmd:. docx subtitle, text(1.1 Survival) toc nobold italic}{p_end}
 {phang}{cmd:. docx paragraph}{p_end}
 {phang}{cmd:. docx text "Adjusted {c -(}bf:HR{c )-}{c -(}sub:adj{c )-} = 0.82, R{c -(}sup:2{c )-} = 0.31, {c -(}it:P{c )-} {c -(}&lt{c )-} 0.001"}{p_end}
 {phang}{cmd:. docx text (" (n {c -(}&ge{c )-} " + string(_N) + ")"), linebreak}{p_end}
@@ -391,8 +438,8 @@ space. Use {opt linebreak} to start a new line. A directive cannot span a line b
 {title:Stored results}
 
 {pstd}{cmd:docx save} stores {cmd:r(fname)}, the full name of the saved file, and, when the document has
-table-of-contents placemarkers, {cmd:r(toc_bookmarks)} and {cmd:r(toc_links)},
-the number of bookmarks set and of TOC lines linked. {cmd:docx checkpoint} stores the same two scalars when it sets
+table-of-contents placemarkers, {cmd:r(toc_bookmarks)} and {cmd:r(toc_links)}, the number of bookmarks set and of TOC
+lines linked. {cmd:docx checkpoint} stores the same two scalars when it sets
 links in its copy.{p_end}
 
 {pstd}{cmd:docx tableshader} stores {cmd:r(tablename)}, {cmd:r(title)} and {cmd:r(notes)} (yes/no), and the scalar
@@ -415,9 +462,10 @@ testing.
 {pstd}
 By default (since version 1.5.0), every table-of-contents line written by {cmd:docx title} or {cmd:docx subtitle}
 with {opt toc} becomes one link to its title (a Word HYPERLINK field), blanks and formatted parts included, in every
-Stata version. The link cannot be made by {cmd:putdocx}, so {cmd:docx} writes two visible placemarkers,
-{cmd:@@DOCXBM}{it:#}{cmd:@@} at the start of the title and {cmd:@@DOCXLK}{it:#}{cmd:@@} at the end of the TOC line,
-and {cmd:docx save} turns them into the bookmark and the link in the saved file. {cmd:docx checkpoint} does the same
+Stata version. The link cannot be made by {cmd:putdocx}, so {cmd:docx} writes two visible
+placemarkers, {cmd:@@DOCXBM}{it:#}{cmd:@@} at the start of the title and {cmd:@@DOCXLK}{it:#}{cmd:@@} at the end of the
+TOC line, and {cmd:docx save} turns them into the bookmark and the link in the saved file. {cmd:docx checkpoint} does
+the same
 in its copy; the open document keeps the placemarkers until {cmd:docx save}.
 {p_end}
 
@@ -428,8 +476,8 @@ used, {cmd:docx save} stops with an error after saving, and the file keeps the p
 {p_end}
 
 {pstd}
-With option {opt nativelink}, the line is linked with {cmd:putdocx}'s own bookmarks instead, without placemarkers,
-so {cmd:putdocx save} works: this needs Stata 18 or later (in Stata 16 and 17 the line has no link), and only the
+With option {opt nativelink}, the line is linked with {cmd:putdocx}'s own bookmarks instead, without placemarkers, so
+{cmd:putdocx save} works: this needs Stata 18 or later (in Stata 16 and 17 the line has no link), and only the
 parts of the line without markup formatting are clickable; if the whole line is formatted, every part is clickable
 but loses its formatting, and each part is a separate link (Word marks only the clicked part as visited). Titles
 with and without {opt nativelink} can be mixed in one document.
