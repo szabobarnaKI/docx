@@ -21,7 +21,7 @@
 
 - Stata **16** or later. The links from the table of contents to the headings work in every version (set by `docx save`); only option `nativelink` (putdocx's own links) needs Stata **18**; `docx collect` and `etable` tables need Stata **17**.
 - **So far, `docx` has been tested on Stata 19 only.** See [Compatibility test](#compatibility-test-stata-16-18) below – if you use Stata 16.0 to 18.x, your feedback decides how low the minimum version can be set.
-- The package uses no Java: files are unpacked and packed again with Stata's `unzipfile` and `zipfile` (table-of-contents links, sensitivity labels), and the XML is changed in Mata. It does not start Word, PowerShell, VBScript or any other program, so they also work where these are blocked by IT policy.
+- Files are unpacked and packed again with Stata's `unzipfile` and `zipfile` (table-of-contents links, sensitivity labels), and the XML is changed in Mata. It does not start Word, PowerShell, VBScript or any other program, so they also work where these are blocked by IT policy.
 
 ## Installation
 
@@ -263,6 +263,6 @@ After installation, type `help docx` and `help docxlabel` in Stata.
 
 ## AI disclosure
 
-`docx` and `docxlabel` (version 2.0.0, the Mata port of the earlier Java version) were developed with substantial help from Claude AI Opus 5.5, with human supervision and thorough testing.
+`docx` and `docxlabel` (version 2.0.0) were developed with substantial help from Claude AI Opus 5.5, with human supervision and thorough testing.
 
 Barna Szabó-Söderberg, Karolinska Institutet

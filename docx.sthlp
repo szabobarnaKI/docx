@@ -531,11 +531,11 @@ again and stores
 {title:Requirements and compatibility}
 
 {pstd}
-{cmd:docx} requires Stata 16 or later. Some features need a newer version: the links from the table of contents to
-the titles need Stata 18 only with option {help docx##toclinks:nativelink} (the default whole-line links work in
-every version); {cmd:docx collect} and {cmd:etable} tables need Stata 17 ({cmd:docx collect} stops with error 199
-in Stata 16). TOC links and sensitivity labels are set by unpacking the saved file with {helpb unzipfile} and
-packing it again with {helpb zipfile}.
+{cmd:docx} requires Stata 16 or later. The default solution for the table of contents links to the titles should
+work in every Stata version. The alternative, using {help docx##toclinks:nativelink}, has a simpler code but
+requires Stata 18.0 or higher. {cmd:docx collect} and {cmd:etable} tables need Stata 17 ({cmd:docx collect} stops
+with error 199 in Stata 16). TOC links and sensitivity labels are set by unpacking the saved file with
+{helpb unzipfile} and packing it again with {helpb zipfile}.
 {p_end}
 
 {pstd}
