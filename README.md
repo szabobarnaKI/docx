@@ -263,6 +263,6 @@ After installation, type `help docx` and `help docxlabel` in Stata.
 
 ## AI disclosure
 
-This command was developed with substantial help from Claude AI Opus 5.5, with human supervision and thorough testing.
+`docx` and `docxlabel` (version 2.0.0, the Mata port of the earlier Java version) were developed with substantial help from Claude AI Opus 5.5, with human supervision and thorough testing.
 
 Barna Szabó-Söderberg, Karolinska Institutet

@@ -97,6 +97,13 @@ Close {it:target} in Word before running {cmd:docxlabel}.
 {synopt:{cmd:r(saved)}}file written (copy only){p_end}
 
 
+{title:AI disclosure}
+
+{pstd}
+This command (version 2.0.0, the Mata port of the earlier Java version) was developed with substantial help from
+Claude AI Opus 5.5, with human supervision and thorough testing.
+{p_end}
+
 {title:Also see}
 
 {psee}{helpb docx}, {helpb putdocx}, {helpb unzipfile}, {helpb zipfile}{p_end}
