@@ -44,7 +44,7 @@ net get docx, from("https://raw.githubusercontent.com/szabobarnaKI/docx/main/")
 do docx_compat_test.do
 ```
 
-It runs 14 short tests in a temporary folder and writes `docx_compat_test.log` and a sample report `docx_compat_test.docx` in the current folder. If your organisation uses sensitivity labels, first set `global DOCX_COMPAT_LABELFILE "<a .docx that already has your label>"`, so the sample report gets it. It runs `clear all`, so it stops first if you have unsaved data or an open `putdocx` document. The log contains only the Stata version, the operating system, the `docx` version and the test results.
+It runs 16 short tests in a temporary folder and writes `docx_compat_test.log` and a sample report `docx_compat_test.docx` in the current folder. If your organisation uses sensitivity labels, first set `global DOCX_COMPAT_LABELFILE "<a .docx that already has your label>"`, so the sample report gets it. It runs `clear all`, so it stops first if you have unsaved data or an open `putdocx` document. The log contains only the Stata version, the operating system, the `docx` version and the test results.
 
 Please report the result – a report that everything passed is just as useful – either in the `docx` thread on Statalist or in a [GitHub issue](https://github.com/szabobarnaKI/docx/issues):
 
@@ -100,17 +100,17 @@ Subcommand names are not case-sensitive.
 | Subcommand | What it does |
 |---|---|
 | `begin` (also `open`, `start`) | Clears any document in memory and starts a new one with 0.5-inch margins and a centred page number in the footer. Document font `font("Arial", 11)` unless `font(name[, size[, color]])` is given; its font name is also the default of the headings, the author line, the date, `paragraph` and the table of contents. Other options are passed to `putdocx begin` (e.g. `landscape`, `pagesize()`). |
-| `maintitle, text()` `[newline font() bold noitalic]` | Main title: centred, document font, 24 pt, italic. `newline` continues the previous main-title paragraph on a new line (for titles of several lines). |
-| `author, text()` `[font() bold noitalic]` | Author line: centred, document font, 16 pt, italic. |
-| `date` | Today's date as a centred paragraph (document font, 16 pt), in `YYYY-MM-DD` format. |
+| `maintitle, text()` `[newline style() font() bold noitalic]` | Main title: centred, document font, 24 pt, italic. `newline` continues the previous main-title paragraph on a new line (for titles of several lines; not with `style()`). |
+| `author, text()` `[style() font() bold noitalic]` | Author line: centred, document font, 16 pt, italic. |
+| `date` `[, style()]` | Today's date as a centred paragraph (document font, 16 pt), in `YYYY-MM-DD` format. |
 | `starttoc` `[, nopage font() headsize(#) rowsize(#)]` | Inserts a table of contents at the current position. `nopage` leaves out the "Page" column heading. `font(name)` sets its font name (default: the document font name; the `font()` of headings does not change the TOC), `headsize(#)` the size of the header row (default 13), `rowsize(#)` the size of the TOC lines (default 11). Lines written with `nativelink` show the document font and size instead (`putdocx` drops the font of linked text in table cells). Must come **before** any `title`/`subtitle` that uses `toc`. |
-| `title, text()` `[toc page(#) nativelink font() nobold italic]` | Section heading: left-aligned, document font, 13 pt, bold. `toc` adds a line to the table of contents, linked to the heading (set by `docx save`); `page(#)` writes that page number in the TOC; `nativelink` uses `putdocx`'s own link instead, see [Links in the table of contents](#links-in-the-table-of-contents). |
-| `subtitle, text()` `[toc page(#) indentation(#) nativelink font() nobold italic]` | Subsection heading: left-aligned, document font, 11 pt, bold. `indentation(#)` sets how far its TOC line is indented (default 1). |
+| `title, text()` `[toc page(#) nativelink style() font() nobold italic]` | Section heading: left-aligned, document font, 13 pt, bold. `toc` adds a line to the table of contents, linked to the heading (set by `docx save`); `page(#)` writes that page number in the TOC; `nativelink` uses `putdocx`'s own link instead, see [Links in the table of contents](#links-in-the-table-of-contents). |
+| `subtitle, text()` `[toc page(#) indentation(#) nativelink style() font() nobold italic]` | Subsection heading: left-aligned, document font, 11 pt, bold. `indentation(#)` sets how far its TOC line is indented (default 1). |
 | `text "text"` \| `(exp)` `[, options]` | Text with SMCL markup in the current paragraph. Same syntax and options as `putdocx text`; `bold`, `italic`, `underline[()]` and `script()` act as if they enclosed the whole text. Numeric expressions and `nformat()` go to `putdocx text` unchanged. |
 | `table name(i,j) = "text"` \| `(exp)` `[, options]` | Cell text with SMCL markup; cell options (`colspan()`, `halign()`, `shading()`, …) are applied once, font options to every run. |
 | `table name = data()`\|`matrix()`\|`etable`\|`mata()` `[, options]` | `putdocx table`, then the cells whose text has markup are rewritten. Any other `docx table` form goes to `putdocx table` unchanged. |
 | `collect` `[, options]` | `putdocx collect`, then the cells whose text has markup are rewritten. Needs Stata 17. |
-| `paragraph` | New paragraph in the body style: left-aligned, 0.5-inch left indent, document font, 11 pt. |
+| `paragraph` `[, style() putdocx paragraph options]` | New paragraph in the body style: left-aligned, 0.5-inch left indent, document font, 11 pt. With options (e.g. `style(sname)`), it is `putdocx paragraph` with exactly those options and none of these defaults. |
 | `emptylines, lines(#)` | Adds `#` line breaks to the current paragraph. |
 | `tableshader, tbl(name)` `[headerrow(#) title notes color1() color2()]` | Shades the header rows of table `name` in `color1` and every other body row in `color2` (defaults `navajowhite` and `antiquewhite`; same format as `shading()` in `putdocx table`). The number of header rows is read from the table unless `headerrow(#)` is given. Use `title` / `notes` when the first / last row holds a table title / notes that should not be shaded. |
 | `checkpoint, name()` `[replace]` | Writes the current document to `name` and keeps it open for further editing. |
@@ -125,12 +125,17 @@ Paths and file names in `path()`, `filestub()` and `name()` should be in double 
 
 `font(fspec)` on `maintitle`, `author`, `title` and `subtitle` works as in `putdocx paragraph` (`fspec` = `fontname[, size[, color]]`) and replaces the default font of that one paragraph (the document font name and the size above). `bold`/`noitalic` (main title, author) and `nobold`/`italic` (title, subtitle) switch the default emphasis. The table of contents keeps its own font (`starttoc` options).
 
+`style(sname)` on `maintitle`, `author`, `date`, `title`, `subtitle` and `paragraph` applies a Word paragraph style, as in `putdocx paragraph` (e.g. `style(Heading1)`, `style(Heading2)`, `style(Title)`; headings with Heading styles also appear in Word's navigation pane). With `style()`, the paragraph looks as the style defines it: the `docx` defaults (alignment, document font and size, bold or italic, indent) are not applied; in `maintitle`, `author`, `title` and `subtitle` only `font()` and the switches given in the same call are added (`nobold`/`noitalic` then have no effect); for bold or italic that is not a default, use SMCL markup in `text()`, e.g. `{bf:...}`, `{it:...}`. Each switch exists in one form only (`bold` and `noitalic` for the main title and author, `nobold` and `italic` for headings). `maintitle` does not allow `style()` with `newline`. The TOC line of a styled heading keeps the TOC format.
+
 ```stata
 docx open, font("Calibri", 11)
 docx starttoc, font("Cambria") headsize(12) rowsize(10)
 docx maintitle, text(Annual report) font("Cambria", 28) bold noitalic
 docx title, text(1 Results) toc font("Cambria", 14, darkblue)
 docx subtitle, text(1.1 Survival) toc nobold italic
+docx title, text(2 Methods) toc style(Heading1)
+docx subtitle, text({bf:2.1 Data}) toc style(Heading2) italic
+docx paragraph, style(Heading3)
 ```
 
 ## SMCL markup

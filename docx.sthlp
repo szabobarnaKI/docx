@@ -1,5 +1,5 @@
 {smcl}
-{* *! version 1.6.0  02dec2026}{...}
+{* *! version 1.7.0  03dec2026}{...}
 {findalias asfradohelp}{...}
 {vieweralsosee "" "--"}{...}
 {vieweralsosee "[RPT] putdocx" "help putdocx"}{...}
@@ -60,7 +60,9 @@ and the table of contents.{p_end}
 {synopt:{opt start}}See {cmd:begin}{p_end}
 {synopt:{opt open}}See {cmd:begin}{p_end}
 {synopt:{opt maintitle}}Adds the specified text as main title to the current page.{p_end}
-{synopt:{opt date}}Adds the current date in ISO format (YYYY-MM-DD).{p_end}
+{synopt:{opt date}}Adds the current date in ISO format (YYYY-MM-DD), centred, in the document font name, size 16. Option
+{opt sty:le}{cmd:(}{it:sname}{cmd:)} (as in {help putdocx paragraph}) applies a Word paragraph style
+instead of these defaults.{p_end}
 {synopt:{opt author}}Adds the author name.{p_end}
 {synopt:{opt starttoc}}Adds table of contents at the current point, with within-document links to titles and
 subtitles (set by {cmd:docx save}; see {help docx##toclinks:Links in the table of contents}). Table of
@@ -75,7 +77,9 @@ and {cmd:docx subtitle}.{p_end}
 {synopt:{opt collect}}Same as {help putdocx collect}; SMCL markup in the cells (for example in variable labels) is
 applied. Needs Stata 17 or later.{p_end}
 {synopt:{opt paragraph}}Start a new paragraph with default settings
-({it:halign(left) indent(left,0.5)}, the document font name, size 11).{p_end}
+({it:halign(left) indent(left,0.5)}, the document font name, size 11). With options, such as
+{opt sty:le}{cmd:(}{it:sname}{cmd:)}, it is {help putdocx paragraph} with exactly these options and none of the
+defaults.{p_end}
 {synopt:{opt emptylines}}Adds empty lines.{p_end}
 {synopt:{opt tableshader}}Shades every other line in a table, to improve readability.{p_end}
 {synopt:{opt checkpoint}}Stores the document as docx file, but without closing the putdocx session. Thus, you can
@@ -105,16 +109,31 @@ main title needs to have multiple rows.{p_end}
 {help putdocx paragraph}; replaces the default font of this paragraph (the document font name, size 24). With
 {opt newline}, the font applies to the new
 line only.{p_end}
+{synopt:{opt sty:le}{cmd:(}{it:sname}{cmd:)}}Word paragraph style of the main title, as in
+{help putdocx paragraph}, e.g. {cmd:style(Title)}. Without {opt style()}, the defaults of {cmd:docx} are centered, the
+document font name, size 24, italic. These defaults are not applied when using {opt style()}, and only {opt font()}
+and the switches given in the same call are added. With {opt newline}, the line continues the previous paragraph (its
+alignment, font and size); only italic is applied by default, unless {opt noitalic} is given. For emphasis that is not a
+default, use
+{help docx##smcl:SMCL markup} in {opt text()}, such as {cmd:{c -(}bf:}...{cmd:{c )-}} or
+{cmd:{c -(}it:}...{cmd:{c )-}}.{p_end}
 {synopt:{opt bold}}Bold main title (default: not bold).{p_end}
-{synopt:{opt noital:ic}}Main title not in italics (default: italics).{p_end}
+{synopt:{opt noital:ic}}Main title not in italics (default: italics; no effect with {opt style()}).{p_end}
 
 {syntab:author options}
 {synopt:{opt text(string)}}The text to be added as author name, with SMCL markup. One pair of outer quotes is
 removed.{p_end}
 {synopt:{opt font}{cmd:(}{it:{help putdocx_paragraph##fspec:fspec}}{cmd:)}}Font of the author line. As in
 {help putdocx paragraph}; replaces the default font of this paragraph (the document font name, size 16).{p_end}
+{synopt:{opt sty:le}{cmd:(}{it:sname}{cmd:)}}Word paragraph style of the author line, as in
+{help putdocx paragraph}, e.g. {cmd:style(Title)}. With {opt style()}, the defaults of {cmd:docx} (centred, the document
+font name, size 16, italic) are not
+applied, and only {opt font()} and the switches given in the same call are added; for emphasis that is not a
+default, use
+{help docx##smcl:SMCL markup} in {opt text()}, such as {cmd:{c -(}bf:}...{cmd:{c )-}} or
+{cmd:{c -(}it:}...{cmd:{c )-}}.{p_end}
 {synopt:{opt bold}}Bold author line (default: not bold).{p_end}
-{synopt:{opt noital:ic}}Author line not in italics (default: italics).{p_end}
+{synopt:{opt noital:ic}}Author line not in italics (default: italics; no effect with {opt style()}).{p_end}
 
 {syntab:starttoc options}
 {synopt:{opt nopage}}Do not fill the page column title in the table of contents. If you add titles and subtitles and
@@ -136,11 +155,18 @@ removed.{p_end}
 {cmd:putdocx save}; see {help docx##toclinks:Links in the table of contents}.{p_end}
 {synopt:{opt page:number(#)}}Add the specified number as page number to the table of contents. Page number needs to be
 specified manually (at least up to Stata version 19.0).{p_end}
+{synopt:{opt sty:le}{cmd:(}{it:sname}{cmd:)}}Word paragraph style of this
+heading, as in {help putdocx paragraph}, e.g. {cmd:style(Heading1)}. With {opt style()}, the heading takes its
+alignment, font, size, colour and bold or italic face from the style: the defaults of {cmd:docx} (left aligned, the
+document font name, size 13, bold) are not applied, and only {opt font()} and the switches given in the same call are
+added; for emphasis that is not a default, use
+{help docx##smcl:SMCL markup} in {opt text()}, such as {cmd:{c -(}bf:}...{cmd:{c )-}} or
+{cmd:{c -(}it:}...{cmd:{c )-}}. The table of contents keeps its own format (see {cmd:starttoc}).{p_end}
 {synopt:{opt font}{cmd:(}{it:{help putdocx_paragraph##fspec:fspec}}{cmd:)}}Font of this heading. As in
 {help putdocx paragraph}; replaces the default font of this paragraph (the document font name, size 13). The table of
 contents keeps its own font
 (see {cmd:starttoc}).{p_end}
-{synopt:{opt nobold}}Heading not in bold (default: bold).{p_end}
+{synopt:{opt nobold}}Heading not in bold (default: bold; no effect with {opt style()}).{p_end}
 {synopt:{opt ital:ic}}Heading in italics (default: not italic).{p_end}
 
 {syntab:subtitle options}
@@ -153,11 +179,18 @@ removed.{p_end}
 {synopt:{opt page:number(#)}}Add the specified number as page number to the table of contents. Page number needs to be
 specified manually (at least up to Stata version 19.0).{p_end}
 {synopt:{opt indentation(#)}}In the table of contents, use extra indentation. # must be a nonnegative integer.{p_end}
+{synopt:{opt sty:le}{cmd:(}{it:sname}{cmd:)}}Word paragraph style of this
+heading, as in {help putdocx paragraph}, e.g. {cmd:style(Heading1)}. With {opt style()}, the heading takes its
+alignment, font, size, colour and bold or italic face from the style: the defaults of {cmd:docx} (left aligned, the
+document font name, size 11, bold) are not applied, and only {opt font()} and the switches given in the same call are
+added; for emphasis that is not a default, use
+{help docx##smcl:SMCL markup} in {opt text()}, such as {cmd:{c -(}bf:}...{cmd:{c )-}} or
+{cmd:{c -(}it:}...{cmd:{c )-}}. The table of contents keeps its own format (see {cmd:starttoc}).{p_end}
 {synopt:{opt font}{cmd:(}{it:{help putdocx_paragraph##fspec:fspec}}{cmd:)}}Font of this heading. As in
 {help putdocx paragraph}; replaces the default font of this paragraph (the document font name, size 11). The table of
 contents keeps its own font
 (see {cmd:starttoc}).{p_end}
-{synopt:{opt nobold}}Heading not in bold (default: bold).{p_end}
+{synopt:{opt nobold}}Heading not in bold (default: bold; no effect with {opt style()}).{p_end}
 {synopt:{opt ital:ic}}Heading in italics (default: not italic).{p_end}
 
 {syntab:text options}
@@ -405,6 +438,9 @@ space. Use {opt linebreak} to start a new line. A directive cannot span a line b
 {phang}{cmd:. docx maintitle, text(Annual report) font("Cambria", 28) bold noitalic}{p_end}
 {phang}{cmd:. docx title, text(1 Results) toc font("Cambria", 14, darkblue)}{p_end}
 {phang}{cmd:. docx subtitle, text(1.1 Survival) toc nobold italic}{p_end}
+{phang}{cmd:. docx title, text(2 Methods) toc style(Heading1)}{p_end}
+{phang}{cmd:. docx subtitle, text({c -(}bf:2.1 Data{c )-}) toc style(Heading2) italic}{p_end}
+{phang}{cmd:. docx paragraph, style(Heading3)}{p_end}
 {phang}{cmd:. docx paragraph}{p_end}
 {phang}{cmd:. docx text "Adjusted {c -(}bf:HR{c )-}{c -(}sub:adj{c )-} = 0.82, R{c -(}sup:2{c )-} = 0.31, {c -(}it:P{c )-} {c -(}&lt{c )-} 0.001"}{p_end}
 {phang}{cmd:. docx text (" (n {c -(}&ge{c )-} " + string(_N) + ")"), linebreak}{p_end}

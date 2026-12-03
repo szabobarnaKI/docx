@@ -18,7 +18,7 @@ d
 d Requires: Stata version 16 (docx collect: 17; option nativelink: 18).
 d So far tested on Stata 19 only. Users of Stata 16.0-18.x: please run
 d docx_compat_test.do (net get docx) and report the result.
-d Distribution-Date: 20261202
+d Distribution-Date: 20261203
 d Author: szabobarnaKI, Karolinska Institutet
 d Support: https://github.com/szabobarnaKI/docx/issues
 f docx.ado

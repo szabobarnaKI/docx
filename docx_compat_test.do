@@ -1,4 +1,4 @@
-* docx_compat_test.do -- compatibility test for docx 1.5.0 (01dec2026)
+* docx_compat_test.do -- compatibility test for docx 1.7.0 (03dec2026)
 *
 * docx is declared for Stata 16 and later, but has so far been tested on
 * Stata 19 only. This file checks whether docx works on YOUR Stata version.
@@ -16,7 +16,7 @@
 *      docx thread on Statalist, or open an issue at
 *      https://github.com/szabobarnaKI/docx/issues
 *
-* What it does: runs 14 short tests, each in its own small document in a
+* What it does: runs 16 short tests, each in its own small document in a
 * temporary folder (removed at the end); writes docx_compat_test.log and the
 * sample report docx_compat_test.docx in the current folder.
 * Optional: if your organisation uses sensitivity labels, set
@@ -169,6 +169,8 @@ end
 program define dxc_cnt, rclass
     args d part pat
     if `"`part'"' == "" local part "word/document.xml"
+    * ~ in pat stands for a double quote
+    local pat : subinstr local pat "~" `"""', all
     mata: st_local("n", strofreal(dxc_count(st_local("d"), st_local("part"), st_local("pat"))))
     mata: st_local("q", dxc_safe(st_local("pat")))
     display as text `"  count of "`q'" in `part': "' as result `n'
@@ -222,7 +224,7 @@ program define dxc_data
 end
 
 * --------------------------------------------------------------------- tests
-* c01: environment; docx and docxlabel found; docx is version 1.5.0 or later
+* c01: environment; docx and docxlabel found; docx is version 1.7.0 or later
 program define dxc_c01
     display as text "Stata " c(stata_version) " (born " c(born_date) "), " c(os) " " c(osdtl) ", MP=" c(MP) ", SE=" c(SE)
     assert c(stata_version) >= 16
@@ -250,7 +252,7 @@ program define dxc_c01
     local id `"$ST__DOCX_ID"'
     putdocx clear
     assert `"`id'"' != ""
-    mata: st_local("ok", strofreal(dxc_vge(st_local("v"), "1.5.0")))
+    mata: st_local("ok", strofreal(dxc_vge(st_local("v"), "1.7.0")))
     assert `ok'
 end
 
@@ -610,8 +612,79 @@ program define dxc_c14
     assert r(n) >= 2
 end
 
+* c15: fonts (1.6.0): document font from docx begin font(), font(fspec) on titles
+* (putdocx paragraph font()), starttoc font()/headsize()/rowsize(); TOC keeps its font
+program define dxc_c15
+    local f "$DXC_TMP/c15.docx"
+    docx begin, font("Georgia", 10)
+    docx starttoc, font(Verdana) headsize(14) rowsize(10)
+    docx maintitle, text(MtC15) font("Times New Roman", 20) bold noitalic
+    docx title, text(TiC15) toc font("Courier New", 13)
+    docx subtitle, text(SuC15) toc nobold italic
+    docx paragraph
+    putdocx text ("PaC15")
+    docx save "`f'", replace
+    assert r(toc_bookmarks) == 2 & r(toc_links) == 2
+    dxc_unzip "`f'"
+    local d "`r(dir)'"
+    * document font in styles.xml
+    dxc_cnt "`d'" "word/styles.xml" "Georgia"
+    assert r(n) >= 1
+    * TOC: header (Contents, Page) and two lines in Verdana; header 28, lines 20 half-points
+    dxc_cnt "`d'" "" "w:ascii=~Verdana~"
+    assert r(n) >= 4
+    dxc_cnt "`d'" "" "w:val=~28~"
+    assert r(n) >= 2
+    dxc_cnt "`d'" "" "w:val=~20~"
+    assert r(n) >= 2
+    * heading fonts only in the headings (not in the TOC); Georgia in subtitle and paragraph
+    dxc_cnt "`d'" "" "w:ascii=~Times New Roman~"
+    assert r(n) >= 1
+    dxc_cnt "`d'" "" "w:ascii=~Courier New~"
+    assert r(n) >= 1
+    dxc_cnt "`d'" "" "w:ascii=~Georgia~"
+    assert r(n) >= 2
+end
+
+* c16: Word paragraph styles (1.7.0): style() in maintitle, author, date, title,
+* subtitle, paragraph (putdocx paragraph style()); the TOC lines keep their format
+program define dxc_c16
+    local f "$DXC_TMP/c16.docx"
+    docx begin
+    docx starttoc, font(Verdana)
+    docx maintitle, text(MsC16) style(Title)
+    docx author, text(AsC16) style(Subtitle)
+    docx date, style(Subtitle)
+    docx title, text({bf:TsC16}) toc style(Heading1)
+    docx subtitle, text(SsC16) toc style(Heading2)
+    docx paragraph, style(Heading3)
+    putdocx text ("PsC16")
+    docx save "`f'", replace
+    assert r(toc_bookmarks) == 2 & r(toc_links) == 2
+    dxc_unzip "`f'"
+    local d "`r(dir)'"
+    dxc_cnt "`d'" "" "<w:pStyle "
+    assert r(n) == 6
+    dxc_cnt "`d'" "" "w:val=~Subtitle~"
+    assert r(n) == 2
+    foreach h in Heading1 Heading2 Heading3 {
+        dxc_cnt "`d'" "" "w:val=~`h'~"
+        assert r(n) == 1
+    }
+    * styled paragraphs get no docx defaults: only the TOC (Verdana) has rFonts
+    dxc_cnt "`d'" "" "w:ascii=~Arial~"
+    assert r(n) == 0
+    * TOC links as in c14
+    dxc_cnt "`d'" "" " HYPERLINK "
+    assert r(n) == 2
+    dxc_cnt "`d'" "" "@@DOCX"
+    assert r(n) == 0
+    dxc_cnt "`d'" "word/styles.xml" "w:styleId=~Heading3~"
+    assert r(n) == 1
+end
+
 * ----------------------------------------------------------------------- run
-foreach t in c01 c02 c03 c04 c05 c06 c07 c08 c09 c10 c11 c12 c13 c14 {
+foreach t in c01 c02 c03 c04 c05 c06 c07 c08 c09 c10 c11 c12 c13 c14 c15 c16 {
     dxc_run `t'
 }
 

@@ -1,4 +1,4 @@
-*! version 1.6.0  02dec2026 (font(fspec) as in putdocx paragraph and bold/italic switches in maintitle/author/title/subtitle; document font Arial 11 by default, its name used by docx paragraphs and the TOC; starttoc font() headsize() rowsize(); 1.5.0: TOC links over the whole entry, set at docx save and docx checkpoint; nativelink = putdocx links; no link on the empty TOC line; 1.4.1: minimum Stata 16: TOC links need 18, docx collect needs 17; 1.4.0: SMCL toggles {bf} {it} {ul} {sup} {sub} {sf} {rm} {reset} and {sf:} {rm:} spans; 1.3.0: SMCL markup in docx text, titles, TOC, docx table, docx collect; save option senslabel())
+*! version 1.7.0  03dec2026 (style(sname) in maintitle/author/date/title/subtitle/paragraph as in putdocx paragraph: no docx defaults then, emphasis via SMCL markup, the TOC keeps its format; one form per bold/italic switch; 1.6.0: font(fspec) as in putdocx paragraph and bold/italic switches in maintitle/author/title/subtitle; document font Arial 11 by default, its name used by docx paragraphs and the TOC; starttoc font() headsize() rowsize(); 1.5.0: TOC links over the whole entry, set at docx save and docx checkpoint; nativelink = putdocx links; no link on the empty TOC line; 1.4.1: minimum Stata 16: TOC links need 18, docx collect needs 17; 1.4.0: SMCL toggles {bf} {it} {ul} {sup} {sub} {sf} {rm} {reset} and {sf:} {rm:} spans; 1.3.0: SMCL markup in docx text, titles, TOC, docx table, docx collect; save option senslabel())
 *! docx: extended functions for putdocx; docx label forwards to docxlabel
 //capture program drop docx
 program define docx, rclass
@@ -22,9 +22,14 @@ program define docx, rclass
 		else if inlist(strlower("`1'"),"maintitle,","maintitle") {
 		    main_title `0'
 		}
-		else if strlower("`1'")=="date" {
-			mata: st_local("pf", _docx_fontopt("", _docx_docfontname(), "16"))
-			putdocx paragraph, halign(center) font(`pf')
+		else if inlist(strlower("`1'"),"date,","date") {
+			// style(sname) as in putdocx paragraph: then no docx defaults
+			syntax anything, [STYle(string)]
+			if `"`style'"'=="" {
+				mata: st_local("pf", _docx_fontopt("", _docx_docfontname(), "16"))
+				putdocx paragraph, halign(center) font(`pf')
+			}
+			else putdocx paragraph, style(`style')
 			// numeric daily date, so nformat() applies (it has no effect on strings)
 			putdocx text (date(c(current_date),"DMY")), nformat(%tdCCYY-NN-DD)
 		}
@@ -37,9 +42,16 @@ program define docx, rclass
 		else if inlist(strlower("`1'"),"subtitle,","subtitle") {
 		    subparagraph_title `0'
 		}
-	    else if strlower("`1'")=="paragraph" {
-			mata: st_local("pf", _docx_fontopt("", _docx_docfontname(), "11"))
-			putdocx paragraph, halign(left) indent(left,0.5) font(`pf')
+	    else if inlist(strlower("`1'"),"paragraph,","paragraph") {
+			// without options: the docx body paragraph; with options (style(sname)
+			// or any other putdocx paragraph option): putdocx paragraph with exactly
+			// those options, no docx defaults (as docx passed them up to 1.6.0)
+			syntax anything, [*]
+			if `"`options'"'=="" {
+				mata: st_local("pf", _docx_fontopt("", _docx_docfontname(), "11"))
+				putdocx paragraph, halign(left) indent(left,0.5) font(`pf')
+			}
+			else putdocx paragraph, `options'
 		}
 		else if inlist(strlower("`1'"),"emptylines,","emptylines") {
 		    empty_lines `0'
@@ -123,22 +135,38 @@ program define docx_docfont
 end
 
 program define main_title
-	// italic by default (noitalic), bold adds bold
-	syntax anything, text(string asis) [newline FONT(string asis) BOLD noITALic]
-	// font(fspec) as in putdocx paragraph (passed unchanged); default: document
-	// font name, size 24
-	mata: st_local("pf", _docx_fontopt("", _docx_docfontname(), "24"))
-	if `"`font'"'!="" local pf `"`font'"'
+	// italic by default (noitalic), bold adds bold; style(sname) as in putdocx
+	// paragraph switches the docx defaults (centred, document font name, size 24,
+	// italic) off: then only font() and bold given here are added
+	// (one form per switch only: bold and noitalic; with style() noitalic has
+	// no effect, italic via {it:} markup in text())
+	syntax anything, text(string asis) [newline STYle(string) FONT(string asis) BOLD noITALic]
+	if `"`style'"'!="" & "`newline'"=="newline" {
+		display as error "docx maintitle: options style() and newline may not be combined (newline continues the paragraph, whose style is already set)"
+		exit 198
+	}
 	local runfont
-	if "`newline'"!="newline" {
-		putdocx paragraph, halign(center) font(`pf')
+	if `"`style'"'!="" {
+		local popt `"style(`style')"'
+		if `"`font'"'!="" local popt `"`popt' font(`font')"'
+		putdocx paragraph, `popt'
+		local fmt
 	}
 	else {
-		putdocx text (""), linebreak(1)
-		// continues the paragraph: a font() given here goes on the runs
-		if `"`font'"'!="" local runfont `"font(`pf')"'
+		// font(fspec) as in putdocx paragraph (passed unchanged); default: document
+		// font name, size 24
+		mata: st_local("pf", _docx_fontopt("", _docx_docfontname(), "24"))
+		if `"`font'"'!="" local pf `"`font'"'
+		if "`newline'"!="newline" {
+			putdocx paragraph, halign(center) font(`pf')
+		}
+		else {
+			putdocx text (""), linebreak(1)
+			// continues the paragraph: a font() given here goes on the runs
+			if `"`font'"'!="" local runfont `"font(`pf')"'
+		}
+		local fmt = cond("`italic'"=="noitalic", "", "italic")
 	}
-	local fmt = cond("`italic'"=="noitalic", "", "italic")
 	tempname sc
 	mata: st_strscalar(st_local("sc"), _docx_unquote(st_local("text")))
 	smcl_putruns `sc', `fmt' `bold' `runfont'
@@ -220,14 +248,25 @@ program define save_checkpoint_docx
 end
 
 program define main_author
-	// italic by default (noitalic), bold adds bold
-	syntax anything, text(string asis) [FONT(string asis) BOLD noITALic]
-	// font(fspec) as in putdocx paragraph (passed unchanged); default: document
-	// font name, size 16
-	mata: st_local("pf", _docx_fontopt("", _docx_docfontname(), "16"))
-	if `"`font'"'!="" local pf `"`font'"'
-	putdocx paragraph, halign(center) font(`pf')
-	local fmt = cond("`italic'"=="noitalic", "", "italic")
+	// italic by default (noitalic), bold adds bold; style(sname) as in putdocx
+	// paragraph switches the docx defaults (centred, document font name, size 16,
+	// italic) off: then only font() and bold given here are added (noitalic has
+	// no effect; italic via {it:} markup in text())
+	syntax anything, text(string asis) [STYle(string) FONT(string asis) BOLD noITALic]
+	if `"`style'"'!="" {
+		local popt `"style(`style')"'
+		if `"`font'"'!="" local popt `"`popt' font(`font')"'
+		putdocx paragraph, `popt'
+		local fmt
+	}
+	else {
+		// font(fspec) as in putdocx paragraph (passed unchanged); default: document
+		// font name, size 16
+		mata: st_local("pf", _docx_fontopt("", _docx_docfontname(), "16"))
+		if `"`font'"'!="" local pf `"`font'"'
+		putdocx paragraph, halign(center) font(`pf')
+		local fmt = cond("`italic'"=="noitalic", "", "italic")
+	}
 	tempname sc
 	mata: st_strscalar(st_local("sc"), _docx_unquote(st_local("text")))
 	smcl_putruns `sc', `fmt' `bold'
@@ -294,8 +333,9 @@ program define docx_linkmode, rclass
 end
 
 program define paragraph_title
-	// bold by default (nobold), italic adds italic; the TOC keeps its own font
-	syntax anything, text(string asis) [toc PAGEnumber(integer -1) NATivelink FONT(string asis) noBOLD ITALic]
+	// bold by default (nobold), italic adds italic; style() switches the defaults
+	// off; the TOC keeps its own font
+	syntax anything, text(string asis) [toc PAGEnumber(integer -1) NATivelink FONT(string asis) STYle(string) noBOLD ITALic]
 	docx_linkmode, toc(`toc') `nativelink'
 	local forcelink `"`r(forcelink)'"'
 	tempname sc
@@ -309,20 +349,32 @@ program define paragraph_title
 		// forcelink (default): placemarker now, bookmark at docx save / checkpoint
 		if "`forcelink'"=="" & c(stata_version)>=18 local book_mark="bookmark(toc_bm`flrow')"
 	}
-	// font(fspec) as in putdocx paragraph (passed unchanged); default: document
-	// font name, size 13
-	mata: st_local("pf", _docx_fontopt("", _docx_docfontname(), "13"))
-	if `"`font'"'!="" local pf `"`font'"'
-	putdocx paragraph, halign(left) font(`pf')
+	// style(sname), font(fspec) as in putdocx paragraph (passed unchanged).
+	// Without style(): halign(left), font() default document font name, size 13,
+	// bold unless nobold (as up to 1.6.0). With style(): the Word style decides;
+	// only font() and italic given here are added (nobold has no effect; bold via
+	// {bf:} markup in text()). One form per switch only (never bold and nobold)
+	if `"`style'"'=="" {
+		mata: st_local("pf", _docx_fontopt("", _docx_docfontname(), "13"))
+		if `"`font'"'!="" local pf `"`font'"'
+		putdocx paragraph, halign(left) font(`pf')
+		local fmt = cond("`bold'"=="nobold", "", "bold")
+	}
+	else {
+		local popt `"style(`style')"'
+		if `"`font'"'!="" local popt `"`popt' font(`font')"'
+		putdocx paragraph, `popt'
+		local fmt
+	}
 	if "`forcelink'"!="" putdocx text ("@@DOCXBM`flrow'@@")
-	local fmt = cond("`bold'"=="nobold", "", "bold")
 	smcl_putruns `sc', `fmt' `italic' `book_mark'
 	scalar drop `sc'
 end
 
 program define subparagraph_title
-	// bold by default (nobold), italic adds italic; the TOC keeps its own font
-	syntax anything, text(string asis) [toc PAGEnumber(integer -1) indentation(integer 1) NATivelink FONT(string asis) noBOLD ITALic]
+	// bold by default (nobold), italic adds italic; style() switches the defaults
+	// off; the TOC keeps its own font
+	syntax anything, text(string asis) [toc PAGEnumber(integer -1) indentation(integer 1) NATivelink FONT(string asis) STYle(string) noBOLD ITALic]
 	docx_linkmode, toc(`toc') `nativelink'
 	local forcelink `"`r(forcelink)'"'
 	tempname sc
@@ -336,13 +388,24 @@ program define subparagraph_title
 		// forcelink (default): placemarker now, bookmark at docx save / checkpoint
 		if "`forcelink'"=="" & c(stata_version)>=18 local book_mark="bookmark(toc_bm`flrow')"
 	}
-	// font(fspec) as in putdocx paragraph (passed unchanged); default: document
-	// font name, size 11
-	mata: st_local("pf", _docx_fontopt("", _docx_docfontname(), "11"))
-	if `"`font'"'!="" local pf `"`font'"'
-	putdocx paragraph, halign(left) font(`pf')
+	// style(sname), font(fspec) as in putdocx paragraph (passed unchanged).
+	// Without style(): halign(left), font() default document font name, size 11,
+	// bold unless nobold (as up to 1.6.0). With style(): the Word style decides;
+	// only font() and italic given here are added (nobold has no effect; bold via
+	// {bf:} markup in text()). One form per switch only (never bold and nobold)
+	if `"`style'"'=="" {
+		mata: st_local("pf", _docx_fontopt("", _docx_docfontname(), "11"))
+		if `"`font'"'!="" local pf `"`font'"'
+		putdocx paragraph, halign(left) font(`pf')
+		local fmt = cond("`bold'"=="nobold", "", "bold")
+	}
+	else {
+		local popt `"style(`style')"'
+		if `"`font'"'!="" local popt `"`popt' font(`font')"'
+		putdocx paragraph, `popt'
+		local fmt
+	}
 	if "`forcelink'"!="" putdocx text ("@@DOCXBM`flrow'@@")
-	local fmt = cond("`bold'"=="nobold", "", "bold")
 	smcl_putruns `sc', `fmt' `italic' `book_mark'
 	scalar drop `sc'
 end
