@@ -13,7 +13,7 @@ d not define are passed on to putdocx unchanged.
 d
 d docxlabel (also callable as docx label) copies or reports a Microsoft
 d Purview sensitivity label of a .docx/.xlsx/.pptx file, using only
-d Stata's built-in Java.
+d Stata and Mata (no Java).
 d
 d Requires: Stata version 16 (docx collect: 17; option nativelink: 18).
 d So far tested on Stata 19 only. Users of Stata 16.0-18.x: please run

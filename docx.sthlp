@@ -1,5 +1,5 @@
 {smcl}
-{* *! version 1.7.0  03dec2026}{...}
+{* *! version 1.8.0  03dec2026}{...}
 {findalias asfradohelp}{...}
 {vieweralsosee "" "--"}{...}
 {vieweralsosee "[RPT] putdocx" "help putdocx"}{...}
@@ -507,8 +507,9 @@ in its copy; the open document keeps the placemarkers until {cmd:docx save}.
 
 {pstd}
 {bf:Save such a document with} {cmd:docx save}. Saved with {cmd:putdocx save}, the file contains the placemarkers as
-text and those TOC lines have no links. Setting the links needs Stata's Java (as {cmd:docx label}); if Java cannot be
-used, {cmd:docx save} stops with an error after saving, and the file keeps the placemarkers.
+text and those TOC lines have no links. {cmd:docx save} sets the links with Stata's {helpb unzipfile} and
+{helpb zipfile} (no Java), in every Stata version; if this fails, {cmd:docx save} stops with an error after saving, and
+the file keeps the placemarkers.
 {p_end}
 
 {pstd}
@@ -520,7 +521,8 @@ with and without {opt nativelink} can be mixed in one document.
 {p_end}
 
 {pstd}
-{cmd:docx save} rewrites {cmd:word/document.xml} in the saved file with Stata's Java and stores
+{cmd:docx save} unpacks the saved file into a temporary folder, rewrites {cmd:word/document.xml}, packs the file
+again and stores
 {cmd:r(toc_bookmarks)} and {cmd:r(toc_links)}, the number of bookmarks set and of TOC lines linked.
 {p_end}
 
@@ -529,15 +531,16 @@ with and without {opt nativelink} can be mixed in one document.
 {title:Requirements and compatibility}
 
 {pstd}
-{cmd:docx} requires Stata 16 or later. Two features need a newer version: the links from the table of contents to the
-titles need Stata 18 only with option {help docx##toclinks:nativelink} (the default whole-line links work in
-every version), and {cmd:docx collect}
-and {cmd:etable} tables need Stata 17 ({cmd:docx collect} stops with error 199 in Stata 16).
+{cmd:docx} requires Stata 16 or later. Some features need a newer version: the links from the table of contents to
+the titles need Stata 18 only with option {help docx##toclinks:nativelink} (the default whole-line links work in
+every version); {cmd:docx collect} and {cmd:etable} tables need Stata 17 ({cmd:docx collect} stops with error 199
+in Stata 16). The package uses no Java: files are unpacked and packed again with {helpb unzipfile} and
+{helpb zipfile}.
 {p_end}
 
 {pstd}
-{bf:So far, docx has been tested on Stata 19 only.} The minimum version is set to 16 because the commands it uses
-exist there, but {cmd:docx} also uses two undocumented parts of {cmd:putdocx}: its document handle (global
+{bf:So far, docx has been tested on Stata 19 only.} {cmd:docx} also uses two undocumented parts of
+{cmd:putdocx}: its document handle (global
 {cmd:ST__DOCX_ID}, in {cmd:docx checkpoint}) and the Mata function {cmd:_docx_table_get_info()} (in the header-row
 detection of {cmd:docx tableshader} and when it applies SMCL markup in tables). {cmd:docx} checks for both and stops
 with a clear message if they are missing; markup in tables filled by {cmd:putdocx} is then left as it is, with a

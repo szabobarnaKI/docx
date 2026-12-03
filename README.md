@@ -21,7 +21,7 @@
 
 - Stata **16** or later. The links from the table of contents to the headings work in every version (set by `docx save`); only option `nativelink` (putdocx's own links) needs Stata **18**; `docx collect` and `etable` tables need Stata **17**.
 - **So far, `docx` has been tested on Stata 19 only.** See [Compatibility test](#compatibility-test-stata-16-18) below – if you use Stata 16.0 to 18.x, your feedback decides how low the minimum version can be set.
-- The label functions use only Stata's built-in Java (`java.util.zip`). They do not start Word, PowerShell, VBScript or any other program, so they also work where these are blocked by IT policy.
+- The package uses no Java: files are unpacked and packed again with Stata's `unzipfile` and `zipfile` (table-of-contents links, sensitivity labels), and the XML is changed in Mata. It does not start Word, PowerShell, VBScript or any other program, so they also work where these are blocked by IT policy.
 
 ## Installation
 
@@ -31,8 +31,6 @@ help docx
 ```
 
 This installs `docx` and `docxlabel` with their help files. To update later, run the same `net install` line again.
-
-> `docxlabel.ado` contains a Java class and must be loaded by autoloading from the ado-path (which `net install` takes care of). Do not `run` or `do` the ado-file: an ado-file has its own Java instance, and the command would then fail with a "class not found" error.
 
 ## Compatibility test (Stata 16–18)
 
@@ -44,7 +42,7 @@ net get docx, from("https://raw.githubusercontent.com/szabobarnaKI/docx/main/")
 do docx_compat_test.do
 ```
 
-It runs 16 short tests in a temporary folder and writes `docx_compat_test.log` and a sample report `docx_compat_test.docx` in the current folder. If your organisation uses sensitivity labels, first set `global DOCX_COMPAT_LABELFILE "<a .docx that already has your label>"`, so the sample report gets it. It runs `clear all`, so it stops first if you have unsaved data or an open `putdocx` document. The log contains only the Stata version, the operating system, the `docx` version and the test results.
+It runs 19 short tests in a temporary folder and writes `docx_compat_test.log` and a sample report `docx_compat_test.docx` in the current folder. If your organisation uses sensitivity labels, first set `global DOCX_COMPAT_LABELFILE "<a .docx that already has your label>"`, so the sample report gets it. It runs `clear all`, so it stops first if you have unsaved data or an open `putdocx` document. The log contains only the Stata version, the operating system, the `docx` version and the test results.
 
 Please report the result – a report that everything passed is just as useful – either in the `docx` thread on Statalist or in a [GitHub issue](https://github.com/szabobarnaKI/docx/issues):
 
@@ -201,7 +199,7 @@ docx subtitle, text(3.1 Results for {&beta}{sub:1}) toc
 docx save "report.docx", replace
 ```
 
-`putdocx` cannot make this link, so `docx` writes two visible placemarkers – `@@DOCXBM#@@` at the start of the heading and `@@DOCXLK#@@` at the end of the TOC line – and `docx save` turns them into the bookmark and the link in the saved file (with Stata's Java). `docx checkpoint` does the same in its copy; the open document keeps the placemarkers until `docx save`.
+`putdocx` cannot make this link, so `docx` writes two visible placemarkers – `@@DOCXBM#@@` at the start of the heading and `@@DOCXLK#@@` at the end of the TOC line – and `docx save` turns them into the bookmark and the link in the saved file (with Stata's `unzipfile` and `zipfile`). `docx checkpoint` does the same in its copy; the open document keeps the placemarkers until `docx save`.
 
 **Save such a document with `docx save`.** Saved with `putdocx save`, the file contains the placemarkers as text and those TOC lines have no links.
 

@@ -1,4 +1,4 @@
-*! version 1.7.0  03dec2026 (style(sname) in maintitle/author/date/title/subtitle/paragraph as in putdocx paragraph: no docx defaults then, emphasis via SMCL markup, the TOC keeps its format; one form per bold/italic switch; 1.6.0: font(fspec) as in putdocx paragraph and bold/italic switches in maintitle/author/title/subtitle; document font Arial 11 by default, its name used by docx paragraphs and the TOC; starttoc font() headsize() rowsize(); 1.5.0: TOC links over the whole entry, set at docx save and docx checkpoint; nativelink = putdocx links; no link on the empty TOC line; 1.4.1: minimum Stata 16: TOC links need 18, docx collect needs 17; 1.4.0: SMCL toggles {bf} {it} {ul} {sup} {sub} {sf} {rm} {reset} and {sf:} {rm:} spans; 1.3.0: SMCL markup in docx text, titles, TOC, docx table, docx collect; save option senslabel())
+*! version 1.8.0  03dec2026 (no Java in the package: TOC links set with unzipfile/zipfile, docxlabel 2.0.0 in Mata, so everything works in Stata 16 (docx collect: 17); 1.7.0: style(sname) in maintitle/author/date/title/subtitle/paragraph as in putdocx paragraph: no docx defaults then, emphasis via SMCL markup, the TOC keeps its format; one form per bold/italic switch; 1.6.0: font(fspec) as in putdocx paragraph and bold/italic switches in maintitle/author/title/subtitle; document font Arial 11 by default, its name used by docx paragraphs and the TOC; starttoc font() headsize() rowsize(); 1.5.0: TOC links over the whole entry, set at docx save and docx checkpoint; nativelink = putdocx links; no link on the empty TOC line; 1.4.1: minimum Stata 16: TOC links need 18, docx collect needs 17; 1.4.0: SMCL toggles {bf} {it} {ul} {sup} {sub} {sf} {rm} {reset} and {sf:} {rm:} spans; 1.3.0: SMCL markup in docx text, titles, TOC, docx table, docx collect; save option senslabel())
 *! docx: extended functions for putdocx; docx label forwards to docxlabel
 //capture program drop docx
 program define docx, rclass
@@ -347,7 +347,7 @@ program define paragraph_title
 		local flrow = r(toc_row)
 		// bookmark() needs Stata 18; older versions get the TOC line without link;
 		// forcelink (default): placemarker now, bookmark at docx save / checkpoint
-		if "`forcelink'"=="" & c(stata_version)>=18 local book_mark="bookmark(toc_bm`flrow')"
+		if "`forcelink'"=="" & cond("$DOCX_SIMVERSION"=="",c(stata_version),real("$DOCX_SIMVERSION"))>=18 local book_mark="bookmark(toc_bm`flrow')"
 	}
 	// style(sname), font(fspec) as in putdocx paragraph (passed unchanged).
 	// Without style(): halign(left), font() default document font name, size 13,
@@ -386,7 +386,7 @@ program define subparagraph_title
 		local flrow = r(toc_row)
 		// bookmark() needs Stata 18; older versions get the TOC line without link;
 		// forcelink (default): placemarker now, bookmark at docx save / checkpoint
-		if "`forcelink'"=="" & c(stata_version)>=18 local book_mark="bookmark(toc_bm`flrow')"
+		if "`forcelink'"=="" & cond("$DOCX_SIMVERSION"=="",c(stata_version),real("$DOCX_SIMVERSION"))>=18 local book_mark="bookmark(toc_bm`flrow')"
 	}
 	// style(sname), font(fspec) as in putdocx paragraph (passed unchanged).
 	// Without style(): halign(left), font() default document font name, size 11,
@@ -442,7 +442,7 @@ program define addtocline, rclass
 	// the empty line under the TOC header (docx starttoc) gets no link: there is
 	// no heading with bookmark toc_bm2 (up to 1.5.0 it linked to a missing bookmark)
 	local bml
-	if "`forcelink'"=="" & c(stata_version)>=18 & !("`csc'"=="" & strtrim(`"`contents'"')=="") {
+	if "`forcelink'"=="" & cond("$DOCX_SIMVERSION"=="",c(stata_version),real("$DOCX_SIMVERSION"))>=18 & !("`csc'"=="" & strtrim(`"`contents'"')=="") {
 		local bml "bookmarklink(toc_bm`y1')"
 	}
 	if "`csc'"!="" {
@@ -461,8 +461,8 @@ program define addtocline, rclass
 end
 
 program define docx_abspath
-	// absolute path with / (Java resolves relative paths against the folder
-	// Stata started in, not c(pwd))
+	// absolute path with / (docx_forcelink changes the working folder while
+	// it unpacks and repacks the file)
 	args path
 	local p = subinstr(`"`path'"', "\", "/", .)
 	if !(substr(`"`p'"', 1, 1) == "/" | regexm(`"`p'"', "^[A-Za-z]:/")) {
@@ -478,38 +478,64 @@ program define docx_forcelink, rclass
 	// all runs of that cell paragraph become the result of one Word field
 	// HYPERLINK \l "toc_bm#", with the Hyperlink character style (their
 	// formatting is kept).
-	// Works in every Stata version (no putdocx bookmarks needed). Zip I/O in Java.
+	// Works in every Stata version (no putdocx bookmarks needed). Zip I/O with
+	// Stata's unzipfile and zipfile (1.8.0; Java before, which Stata 16 lacks);
+	// zipfile's backslashes in entry names are turned into "/" (_docx_zipslash()).
 	args file
 	docx_abspath `"`file'"'
 	local fl_zip `"`docx_path'"'
 	confirm file `"`fl_zip'"'
-	local fl_part "word/document.xml"
-	tempfile fl_xml fl_new fl_out
-	local fl_rc 692
-	local fl_msg "Java call did not run"
-	capture noisily java: DocxZipJ.extract();
-	if _rc {
-		display as error "docx (TOC links): the Java part could not be called (rc " _rc "); links not set"
-		exit _rc
+	tempfile tf fl_new
+	local ud "`tf'_fl"
+	local fl_out "`tf'_fl.zip"
+	local cpwd `"`c(pwd)'"'
+	capture docx_removedir "`ud'"
+	quietly mkdir "`ud'"
+	quietly cd "`ud'"
+	capture quietly unzipfile `"`fl_zip'"', replace
+	local urc = _rc
+	quietly cd `"`cpwd'"'
+	local fl_xml "`ud'/word/document.xml"
+	if !`urc' {
+		capture confirm file "`fl_xml'"
+		if _rc local urc 692
 	}
-	if "`fl_rc'"!="0" {
-		display as error `"docx (TOC links): `fl_msg'"'
-		exit `fl_rc'
+	if `urc' {
+		capture docx_removedir "`ud'"
+		display as error `"docx (TOC links): word/document.xml of `fl_zip' could not be unpacked (rc `urc'); links not set"'
+		exit `urc'
 	}
 	mata: _docx_fl_file(st_local("fl_xml"), st_local("fl_new"))
 	if "`_fl_changed'"=="1" {
-		local fl_rc 692
-		capture noisily java: DocxZipJ.replace();
-		if _rc | "`fl_rc'"!="0" {
-			display as error `"docx (TOC links): `fl_msg' (rc `=_rc'); links not set"'
+		capture copy "`fl_new'" "`fl_xml'", replace
+		local zrc = _rc
+		if !`zrc' {
+			mata: st_local("items", _docx_zipitems(st_local("ud")))
+			quietly cd "`ud'"
+			capture quietly zipfile `items', saving("`fl_out'", replace)
+			local zrc = _rc
+			quietly cd `"`cpwd'"'
+			if !`zrc' {
+				// zip entry names with "/" (zipfile writes "\" on Windows)
+				mata: st_local("nfix", strofreal(_docx_zipslash(st_local("fl_out"))))
+				if `nfix' < 0 local zrc 692
+			}
+		}
+		capture docx_removedir "`ud'"
+		if `zrc' {
+			capture erase "`fl_out'"
+			display as error "docx (TOC links): the file could not be repacked (rc `zrc'); links not set"
 			exit 692
 		}
-		capture copy `"`fl_out'"' `"`fl_zip'"', replace
-		if _rc {
-			display as error `"docx (TOC links): could not write `fl_zip' (rc `=_rc'); is the file open in Word?"'
+		capture copy "`fl_out'" `"`fl_zip'"', replace
+		local crc = _rc
+		capture erase "`fl_out'"
+		if `crc' {
+			display as error `"docx (TOC links): could not write `fl_zip' (rc `crc'); is the file open in Word?"'
 			exit 603
 		}
 	}
+	else capture docx_removedir "`ud'"
 	if `_fl_bad' {
 		display as text "{p}note: docx (TOC links): `_fl_bad' placemarker(s) not in the expected place were removed without setting a link{p_end}"
 	}
@@ -519,6 +545,10 @@ program define docx_forcelink, rclass
 	return scalar toc_bookmarks = `_fl_bm'
 	return scalar toc_links = `_fl_lk'
 end
+
+// Hidden global DOCX_SIMVERSION (e.g. 16.1) makes the version gates of docx
+// (nativelink >= 18, docx collect >= 17) act as in that version, so the older
+// paths can be tested in Stata 19 (1.8.0)
 
 program define docx_chk_internals
 	// _docx_save() and the other [M-5] _docx*() functions are documented (Stata 13+);
@@ -727,7 +757,7 @@ end
 program define docx_collect_cmd
 	// docx collect [, putdocx collect options]: putdocx collect, then the cells
 	// with markup are rewritten; without tablename() it gets the name _docxcN
-	if c(stata_version)<17 {
+	if cond("$DOCX_SIMVERSION"=="",c(stata_version),real("$DOCX_SIMVERSION"))<17 {
 		display as error "docx collect requires Stata 17 or later (putdocx collect); this is Stata " c(stata_version)
 		exit 199
 	}
@@ -2607,82 +2637,87 @@ string scalar _docx_fl_rewrite(string scalar s0, real scalar nbm, real scalar nl
 	return(s)
 }
 
-end
-
-java:
-class DocxZipJ {
-    // zip I/O for docx save, forcelink (Java 8 compatible: no readAllBytes/transferTo)
-    static String rc = "0";
-    static String msg = "";
-
-    static void done() {
-        com.stata.sfi.Macro.setLocal("fl_rc", rc);
-        com.stata.sfi.Macro.setLocal("fl_msg", msg);
-    }
-
-    static void copy(java.io.InputStream in, java.io.OutputStream out) throws java.io.IOException {
-        byte[] buf = new byte[65536];
-        int n;
-        while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
-    }
-
-    static void extract() {
-        rc = "0";
-        msg = "";
-        try {
-            String zip = com.stata.sfi.Macro.getLocal("fl_zip");
-            String part = com.stata.sfi.Macro.getLocal("fl_part");
-            String out = com.stata.sfi.Macro.getLocal("fl_xml");
-            try (java.util.zip.ZipFile z = new java.util.zip.ZipFile(zip)) {
-                java.util.zip.ZipEntry e = z.getEntry(part);
-                if (e == null) throw new Exception("part " + part + " not found in " + zip);
-                try (java.io.InputStream in = z.getInputStream(e);
-                     java.io.OutputStream os = new java.io.BufferedOutputStream(new java.io.FileOutputStream(out))) {
-                    copy(in, os);
-                }
-            }
-        } catch (Throwable t) {
-            rc = "692";
-            msg = String.valueOf(t);
-        }
-        done();
-    }
-
-    static void replace() {
-        rc = "0";
-        msg = "";
-        try {
-            String zip = com.stata.sfi.Macro.getLocal("fl_zip");
-            String part = com.stata.sfi.Macro.getLocal("fl_part");
-            String in = com.stata.sfi.Macro.getLocal("fl_new");
-            String out = com.stata.sfi.Macro.getLocal("fl_out");
-            boolean found = false;
-            try (java.util.zip.ZipFile z = new java.util.zip.ZipFile(zip);
-                 java.util.zip.ZipOutputStream zo = new java.util.zip.ZipOutputStream(
-                     new java.io.BufferedOutputStream(new java.io.FileOutputStream(out)))) {
-                java.util.Enumeration<? extends java.util.zip.ZipEntry> en = z.entries();
-                while (en.hasMoreElements()) {
-                    java.util.zip.ZipEntry e = en.nextElement();
-                    if (e.isDirectory()) continue;
-                    java.util.zip.ZipEntry ne = new java.util.zip.ZipEntry(e.getName());
-                    if (e.getTime() > 0) ne.setTime(e.getTime());
-                    zo.putNextEntry(ne);
-                    if (e.getName().equals(part)) {
-                        try (java.io.InputStream is = new java.io.FileInputStream(in)) { copy(is, zo); }
-                        found = true;
-                    }
-                    else {
-                        try (java.io.InputStream is = z.getInputStream(e)) { copy(is, zo); }
-                    }
-                    zo.closeEntry();
-                }
-            }
-            if (!found) throw new Exception("part " + part + " not found in " + zip);
-        } catch (Throwable t) {
-            rc = "692";
-            msg = String.valueOf(t);
-        }
-        done();
-    }
+// quoted list of the top-level files and folders of an unpacked package,
+// [Content_Types].xml first (argument list for zipfile; 1.8.0)
+string scalar _docx_zipitems(string scalar root)
+{
+	string colvector f
+	string scalar s, q
+	real scalar i
+	q = char(34)
+	s = ""
+	f = dir(root, "files", "*")
+	for (i = 1; i <= rows(f); i++) {
+		if (f[i] == "[Content_Types].xml") s = q + f[i] + q + " " + s
+		else s = s + q + f[i] + q + " "
+	}
+	f = dir(root, "dirs", "*")
+	for (i = 1; i <= rows(f); i++) {
+		if (f[i] != "." & f[i] != "..") s = s + q + f[i] + q + " "
+	}
+	return(strtrim(s))
 }
+
+// Stata's zipfile on Windows stores entry names with backslashes
+// (word\document.xml); Word accepts that, but the zip format requires "/" and
+// other zip readers (Java's ZipFile) then miss _rels/.rels. Rewrites
+// the names in the central directory and the local headers in place (same
+// length; compressed data and CRCs untouched). Returns the number of names
+// fixed, or -1 if fn is not a readable zip file (1.8.0)
+real scalar _docx_zipslash(string scalar fn)
+{
+	real scalar fh, e, k, lo, ncd, p, i, nl, loff, ln, nfix
+	string scalar z, c, sig, nm
+	fh = fopen(fn, "r")
+	z = ""
+	while ((c = fread(fh, 1048576)) != J(0, 0, "")) z = z + c
+	fclose(fh)
+	sig = "PK" + char((5, 6))
+	e = 0
+	lo = max((1, strlen(z) - 65557))
+	for (k = strlen(z) - 21; k >= lo; k--) {
+		if (substr(z, k, 4) == sig) {
+			e = k
+			break
+		}
+	}
+	if (e == 0) return(-1)
+	ncd = _docx_le(substr(z, e + 10, 2))
+	p = _docx_le(substr(z, e + 16, 4)) + 1
+	nfix = 0
+	for (i = 1; i <= ncd; i++) {
+		if (substr(z, p, 4) != "PK" + char((1, 2))) return(-1)
+		nl = _docx_le(substr(z, p + 28, 2))
+		loff = _docx_le(substr(z, p + 42, 4)) + 1
+		nm = substr(z, p + 46, nl)
+		if (strpos(nm, char(92))) {
+			nm = subinstr(nm, char(92), "/")
+			z = substr(z, 1, p + 45) + nm + substr(z, p + 46 + nl, .)
+			if (substr(z, loff, 4) != "PK" + char((3, 4))) return(-1)
+			ln = _docx_le(substr(z, loff + 26, 2))
+			if (ln == nl) z = substr(z, 1, loff + 29) + nm + substr(z, loff + 30 + nl, .)
+			nfix++
+		}
+		p = p + 46 + nl + _docx_le(substr(z, p + 30, 2)) + _docx_le(substr(z, p + 32, 2))
+	}
+	if (nfix) {
+		unlink(fn)
+		fh = fopen(fn, "w")
+		fwrite(fh, z)
+		fclose(fh)
+	}
+	return(nfix)
+}
+
+// little-endian unsigned integer from a byte string
+real scalar _docx_le(string scalar b)
+{
+	real rowvector a
+	real scalar k, v
+	a = ascii(b)
+	v = 0
+	for (k = cols(a); k >= 1; k--) v = v * 256 + a[k]
+	return(v)
+}
+
 end

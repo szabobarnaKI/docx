@@ -1,5 +1,5 @@
 {smcl}
-{* *! version 1.0.2  24nov2026}{...}
+{* *! version 2.0.0  03dec2026}{...}
 {title:Title}
 
 {phang}
@@ -35,7 +35,8 @@
 {cmd:docxlabel} copies the sensitivity (MIP) label metadata of an existing labelled Office Open XML file
 (.docx, and also .xlsx, .pptx) to another file, for example one created with {helpb putdocx}, so that Word
 opens the new file as already labelled. It does not start Word, PowerShell, VBScript or any other external
-program: the file is rewritten with Stata's built-in Java ({cmd:java.util.zip}).
+program and uses no Java: the file is unpacked with {helpb unzipfile}, the label parts are read and changed in
+Mata, and the file is packed again with {helpb zipfile}. It needs Stata 16 or later.
 
 {pstd}
 Word stores a label in two places, and {cmd:docxlabel} copies both when present:
@@ -98,4 +99,4 @@ Close {it:target} in Word before running {cmd:docxlabel}.
 
 {title:Also see}
 
-{psee}{helpb docx}, {helpb putdocx}, {helpb java}{p_end}
+{psee}{helpb docx}, {helpb putdocx}, {helpb unzipfile}, {helpb zipfile}{p_end}

@@ -1,4 +1,4 @@
-* docx_compat_test.do -- compatibility test for docx 1.7.0 (03dec2026)
+* docx_compat_test.do -- compatibility test for docx 1.8.0 (03dec2026)
 *
 * docx is declared for Stata 16 and later, but has so far been tested on
 * Stata 19 only. This file checks whether docx works on YOUR Stata version.
@@ -16,7 +16,7 @@
 *      docx thread on Statalist, or open an issue at
 *      https://github.com/szabobarnaKI/docx/issues
 *
-* What it does: runs 16 short tests, each in its own small document in a
+* What it does: runs 19 short tests, each in its own small document in a
 * temporary folder (removed at the end); writes docx_compat_test.log and the
 * sample report docx_compat_test.docx in the current folder.
 * Optional: if your organisation uses sensitivity labels, set
@@ -44,6 +44,9 @@ if !_rc {
 }
 
 clear all
+* hidden: global DOCX_SIMVERSION (e.g. 16.1) makes docx's version gates and the
+* expectations below act as in that version (developer check in Stata 19)
+global DXC_SV = cond("$DOCX_SIMVERSION"=="", c(stata_version), real("$DOCX_SIMVERSION"))
 set more off
 capture log close dxc
 log using "docx_compat_test.log", text replace name(dxc)
@@ -68,7 +71,7 @@ string scalar dxc_tmpdir()
 }
 
 // occurrences of pat (case-sensitive) in the part(s) of an unzipped package;
-// part relative to the package root, wildcards allowed in the file name;
+// part relative to the package root, wildcards (* ?) allowed in the file name;
 // -1 if no part matched
 real scalar dxc_count(string scalar td, string scalar part, string scalar pat)
 {
@@ -76,7 +79,12 @@ real scalar dxc_count(string scalar td, string scalar part, string scalar pat)
     string colvector files
     real scalar i, n, k
     pathsplit(part, d, f)
-    if (d == "") files = dir(td, "files", f, 1)
+    if (!strpos(f, "*") & !strpos(f, "?")) {
+        // plain name: no dir() pattern ([Content_Types].xml, .rels)
+        s = td + "/" + part
+        files = (fileexists(s) ? s : J(0, 1, ""))
+    }
+    else if (d == "") files = dir(td, "files", f, 1)
     else files = dir(td + "/" + d, "files", f, 1)
     if (rows(files) == 0) return(-1)
     n = 0
@@ -141,6 +149,156 @@ void dxc_rmtree(string scalar d)
     f = dir(d, "dirs", "*", 1)
     for (i = 1; i <= rows(f); i++) dxc_rmtree(f[i])
     (void) _rmdir(d)
+}
+
+// whole file as one string (bytes)
+string scalar dxc_rd(string scalar fn)
+{
+    real scalar fh
+    string scalar s, c
+    fh = fopen(fn, "r")
+    s = ""
+    while ((c = fread(fh, 1048576)) != J(0, 0, "")) s = s + c
+    fclose(fh)
+    return(s)
+}
+
+void dxc_wr(string scalar fn, string scalar s)
+{
+    real scalar fh
+    if (fileexists(fn)) unlink(fn)
+    fh = fopen(fn, "w")
+    fwrite(fh, s)
+    fclose(fh)
+}
+
+// little-endian unsigned number from bytes
+real scalar dxc_le(string scalar b)
+{
+    real rowvector a
+    real scalar k, v
+    a = ascii(b)
+    v = 0
+    for (k = cols(a); k >= 1; k--) v = v * 256 + a[k]
+    return(v)
+}
+
+// entry names from the central directory of a zip file (0 rows: not a zip)
+string colvector dxc_zipnames(string scalar fn)
+{
+    string scalar z
+    string colvector N
+    real scalar e, k, ncd, p, i, nl
+    z = dxc_rd(fn)
+    e = 0
+    for (k = strlen(z) - 21; k >= max((1, strlen(z) - 65557)); k--) {
+        if (substr(z, k, 4) == "PK" + char((5, 6))) {
+            e = k
+            break
+        }
+    }
+    if (e == 0) return(J(0, 1, ""))
+    ncd = dxc_le(substr(z, e + 10, 2))
+    p = dxc_le(substr(z, e + 16, 4)) + 1
+    N = J(ncd, 1, "")
+    for (i = 1; i <= ncd; i++) {
+        if (substr(z, p, 4) != "PK" + char((1, 2))) return(J(0, 1, ""))
+        nl = dxc_le(substr(z, p + 28, 2))
+        N[i] = substr(z, p + 46, nl)
+        p = p + 46 + nl + dxc_le(substr(z, p + 30, 2)) + dxc_le(substr(z, p + 32, 2))
+    }
+    return(N)
+}
+
+// locals n (entries), nbs (names with a backslash), nreq (of the 4 parts every
+// docx needs), names (list, for the log)
+void dxc_zipinfo(string scalar fn)
+{
+    string colvector N
+    real scalar i
+    N = dxc_zipnames(fn)
+    st_local("n", strofreal(rows(N)))
+    st_local("nbs", strofreal(rows(N) ? sum(strpos(N, char(92)) :> 0) : 0))
+    st_local("nreq", strofreal(rows(N) ? sum(N :== "[Content_Types].xml") + sum(N :== "_rels/.rels") + sum(N :== "word/document.xml") + sum(N :== "word/_rels/document.xml.rels") : 0))
+    st_local("names", rows(N) ? dxc_safe(invtokens(N', " ")) : "")
+}
+
+// rewrite backslashes in zip entry names to "/" (zipfile on Windows); for the
+// test's own fake-label file, so that it looks like a file saved by Word
+void dxc_zipslash(string scalar fn)
+{
+    real scalar e, k, ncd, p, i, nl, loff, nfix
+    string scalar z, nm
+    z = dxc_rd(fn)
+    e = 0
+    for (k = strlen(z) - 21; k >= max((1, strlen(z) - 65557)); k--) {
+        if (substr(z, k, 4) == "PK" + char((5, 6))) {
+            e = k
+            break
+        }
+    }
+    if (e == 0) _error(692, fn + " is not a zip file")
+    ncd = dxc_le(substr(z, e + 10, 2))
+    p = dxc_le(substr(z, e + 16, 4)) + 1
+    nfix = 0
+    for (i = 1; i <= ncd; i++) {
+        nl = dxc_le(substr(z, p + 28, 2))
+        loff = dxc_le(substr(z, p + 42, 4)) + 1
+        nm = substr(z, p + 46, nl)
+        if (strpos(nm, char(92))) {
+            nm = subinstr(nm, char(92), "/")
+            z = substr(z, 1, p + 45) + nm + substr(z, p + 46 + nl, .)
+            if (dxc_le(substr(z, loff + 26, 2)) == nl) z = substr(z, 1, loff + 29) + nm + substr(z, loff + 30 + nl, .)
+            nfix++
+        }
+        p = p + 46 + nl + dxc_le(substr(z, p + 30, 2)) + dxc_le(substr(z, p + 32, 2))
+    }
+    if (nfix) dxc_wr(fn, z)
+}
+
+// add a FAKE sensitivity label (7 MSIP_Label_* custom properties + LabelInfo.xml,
+// as Word writes them; label "DXC test label") to an unzipped putdocx file in d.
+// ~ stands for a double quote. Returns the quoted top-level items for zipfile
+string scalar dxc_fakelabel(string scalar d)
+{
+    string scalar q, id, site, x, ct, rels, s
+    string rowvector nm, val
+    string colvector F
+    real scalar i
+    q = char(34)
+    id = "d1e2f3a4-1111-2222-3333-0000000dc019"
+    site = "0a1b2c3d-0000-1111-2222-0000000dc019"
+    nm  = ("Enabled", "SetDate", "Method", "Name", "SiteId", "ActionId", "ContentBits")
+    val = ("true", "2026-12-03T10:00:00Z", "Standard", "DXC test label", site, "dxc", "0")
+    x = "<?xml version=~1.0~ encoding=~UTF-8~ standalone=~yes~?>" + char(13) + char(10)
+    x = x + "<Properties xmlns=~http://schemas.openxmlformats.org/officeDocument/2006/custom-properties~ xmlns:vt=~http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes~>"
+    for (i = 1; i <= cols(nm); i++) {
+        x = x + "<property fmtid=~{D5CDD505-2E9C-101B-9397-08002B2CF9AE}~ pid=~" + strofreal(i + 1) + "~ name=~MSIP_Label_" + id + "_" + nm[i] + "~><vt:lpwstr>" + val[i] + "</vt:lpwstr></property>"
+    }
+    x = x + "</Properties>"
+    (void) _mkdir(d + "/docProps")
+    dxc_wr(d + "/docProps/custom.xml", subinstr(x, "~", q))
+    x = "<?xml version=~1.0~ encoding=~UTF-8~ standalone=~yes~?>" + char(13) + char(10)
+    x = x + "<clbl:labelList xmlns:clbl=~http://schemas.microsoft.com/office/2020/mipLabelMetadata~><clbl:label id=~{" + id + "}~ enabled=~1~ method=~Standard~ siteId=~{" + site + "}~ removed=~0~/></clbl:labelList>"
+    (void) _mkdir(d + "/docMetadata")
+    dxc_wr(d + "/docMetadata/LabelInfo.xml", subinstr(x, "~", q))
+    ct = dxc_rd(d + "/[Content_Types].xml")
+    s = "<Override PartName=~/docProps/custom.xml~ ContentType=~application/vnd.openxmlformats-officedocument.custom-properties+xml~/>"
+    s = s + "<Override PartName=~/docMetadata/LabelInfo.xml~ ContentType=~application/vnd.ms-office.classificationlabels+xml~/>"
+    if (!strpos(ct, "</Types>")) _error(692, "no </Types> in [Content_Types].xml")
+    dxc_wr(d + "/[Content_Types].xml", subinstr(ct, "</Types>", subinstr(s, "~", q) + "</Types>"))
+    rels = dxc_rd(d + "/_rels/.rels")
+    s = "<Relationship Id=~rIdDxc1~ Type=~http://schemas.openxmlformats.org/officeDocument/2006/relationships/custom-properties~ Target=~docProps/custom.xml~/>"
+    s = s + "<Relationship Id=~rIdDxc2~ Type=~http://schemas.microsoft.com/office/2020/02/relationships/classificationlabels~ Target=~docMetadata/LabelInfo.xml~/>"
+    if (!strpos(rels, "</Relationships>")) _error(692, "no </Relationships> in _rels/.rels")
+    dxc_wr(d + "/_rels/.rels", subinstr(rels, "</Relationships>", subinstr(s, "~", q) + "</Relationships>"))
+    // top-level items for zipfile, [Content_Types].xml first
+    s = q + "[Content_Types].xml" + q
+    F = dir(d, "files", "*")
+    for (i = 1; i <= rows(F); i++) if (F[i] != "[Content_Types].xml") s = s + " " + q + F[i] + q
+    F = dir(d, "dirs", "*")
+    for (i = 1; i <= rows(F); i++) if (F[i] != "." & F[i] != "..") s = s + " " + q + F[i] + q
+    return(s)
 }
 end
 
@@ -223,10 +381,48 @@ program define dxc_data
     generate a = _n
 end
 
+* zip entry names of a .docx: r(n), r(nbs) (with a backslash), r(nreq) (of the 4
+* parts every docx needs; 4 expected)
+program define dxc_zipchk, rclass
+    args file
+    mata: dxc_zipinfo(st_local("file"))
+    display as text "  zip entries (`n'): `names'"
+    display as text "  names with a backslash: " as result `nbs' as text "; required parts found: " as result `nreq' as text " of 4"
+    return scalar n = `n'
+    return scalar nbs = `nbs'
+    return scalar nreq = `nreq'
+end
+
+* dxc_mklab <file>: a putdocx file with a FAKE sensitivity label (not a real
+* label of any organisation; only for the docxlabel tests), built with
+* unzipfile/zipfile as docxlabel itself works
+program define dxc_mklab
+    args file
+    local g "$DXC_TMP/mklab_plain.docx"
+    putdocx begin
+    putdocx paragraph
+    putdocx text ("label source")
+    putdocx save "`g'", replace
+    dxc_unzip "`g'"
+    local d "`r(dir)'"
+    mata: st_local("items", dxc_fakelabel(st_local("d")))
+    local cwd `"`c(pwd)'"'
+    quietly cd "`d'"
+    capture quietly zipfile `items', saving(`"`file'"', replace)
+    local rc = _rc
+    quietly cd `"`cwd'"'
+    if `rc' {
+        display as error "zipfile failed (rc `rc') for the fake-label file"
+        exit `rc'
+    }
+    mata: dxc_zipslash(st_local("file"))
+end
+
 * --------------------------------------------------------------------- tests
-* c01: environment; docx and docxlabel found; docx is version 1.7.0 or later
+* c01: environment; docx and docxlabel found; docx 1.8.0 or later, docxlabel 2.0.0 or later
 program define dxc_c01
     display as text "Stata " c(stata_version) " (born " c(born_date) "), " c(os) " " c(osdtl) ", MP=" c(MP) ", SE=" c(SE)
+    if "$DOCX_SIMVERSION" != "" display as text "  note: version gates simulated as Stata $DOCX_SIMVERSION (developer check)"
     assert c(stata_version) >= 16
     which docx
     which docxlabel
@@ -252,7 +448,15 @@ program define dxc_c01
     local id `"$ST__DOCX_ID"'
     putdocx clear
     assert `"`id'"' != ""
-    mata: st_local("ok", strofreal(dxc_vge(st_local("v"), "1.7.0")))
+    mata: st_local("ok", strofreal(dxc_vge(st_local("v"), "1.8.0")))
+    assert `ok'
+    * docxlabel 2.0.0 (Mata, no Java) comes with docx 1.8.0; an older copy
+    * elsewhere on the adopath would need Java (Stata 17+)
+    quietly findfile docxlabel.ado
+    local fl `"`r(fn)'"'
+    mata: st_local("vl", dxc_adover(st_local("fl")))
+    display as text "docxlabel version: " as result "`vl'" as text " (`fl')"
+    mata: st_local("ok", strofreal(dxc_vge(st_local("vl"), "2.0.0")))
     assert `ok'
 end
 
@@ -325,7 +529,7 @@ program define dxc_c04
         dxc_cnt "`d'" "" "`p'"
         assert r(n) == 0
     }
-    if c(stata_version) >= 18 {
+    if $DXC_SV >= 18 {
         dxc_cnt "`d'" "" "w:anchor="
         assert r(n) >= 3
         dxc_cnt "`d'" "" "bookmarkStart"
@@ -460,7 +664,7 @@ end
 * c10: docx collect; Stata 17 and later: markup in a collect label is applied;
 * Stata 16: docx collect stops with a clear message (error 199)
 program define dxc_c10
-    if c(stata_version) < 17 {
+    if $DXC_SV < 17 {
         docx begin
         capture noisily docx collect
         local rc = _rc
@@ -489,7 +693,7 @@ end
 
 * c11: docx table = etable (needs etable: Stata 17 with updates or later)
 program define dxc_c11
-    if c(stata_version) < 17 {
+    if $DXC_SV < 17 {
         global DXC_SKIPPED "etable needs Stata 17 or later"
         exit
     }
@@ -515,7 +719,8 @@ program define dxc_c11
     assert r(n) >= 1
 end
 
-* c12: docxlabel (Java) reports that a putdocx file has no label
+* c12: docxlabel reports that a putdocx file has no label (Mata since 2.0.0,
+* no Java: works in Stata 16)
 program define dxc_c12
     local f "$DXC_TMP/c12.docx"
     putdocx begin
@@ -548,7 +753,7 @@ program define dxc_c13
     docx subtitle, text(1.1 A shaded table) toc page(3)
     docx table d = data(s a), varnames headerrow(1)
     docx tableshader, tbl(d)
-    if c(stata_version) >= 17 {
+    if $DXC_SV >= 17 {
         sysuse auto, clear
         version 17: collect clear
         version 17: quietly collect: regress price mpg weight
@@ -570,7 +775,7 @@ program define dxc_c13
 end
 
 * c14: forcelink (all versions; default since 1.5.0): whole TOC lines linked at
-* docx save (Java zip rewrite); a plain putdocx save keeps the placemarkers
+* docx save (unzipfile/zipfile since 1.8.0); a plain putdocx save keeps the placemarkers
 program define dxc_c14
     local g "$DXC_TMP/c14_plain.docx"
     local f "$DXC_TMP/c14.docx"
@@ -683,8 +888,129 @@ program define dxc_c16
     assert r(n) == 1
 end
 
+* c17 (1.8.0): docx checkpoint sets the TOC links without Java
+program define dxc_c17
+    local f "$DXC_TMP/c17.docx"
+    local ck "$DXC_TMP/c17_ck.docx"
+    docx begin
+    docx starttoc
+    docx title, text(1 Intro C17) toc
+    docx paragraph
+    putdocx text ("body C17")
+    docx checkpoint, name("`ck'") replace
+    display as text "  checkpoint: r(toc_bookmarks) = " r(toc_bookmarks) ", r(toc_links) = " r(toc_links)
+    assert r(toc_bookmarks) == 1 & r(toc_links) == 1
+    dxc_unzip "`ck'"
+    local d "`r(dir)'"
+    dxc_cnt "`d'" "" " HYPERLINK "
+    assert r(n) == 1
+    dxc_cnt "`d'" "" "@@DOCX"
+    assert r(n) == 0
+    docx save "`f'", replace
+end
+
+* c18 (1.8.0): the files docx save and docx checkpoint rebuild with zipfile
+* have "/" in all zip entry names (zipfile writes backslashes on Windows; docx fixes
+* them), the same entries as a plain putdocx save, and docxlabel can read them
+program define dxc_c18
+    local g "$DXC_TMP/c18_plain.docx"
+    local ck "$DXC_TMP/c18_ck.docx"
+    local f "$DXC_TMP/c18.docx"
+    forvalues k = 1/2 {
+        docx begin
+        docx starttoc
+        docx title, text(1 Intro C18) toc
+        docx paragraph
+        putdocx text ("body C18")
+        if `k' == 1 putdocx save "`g'", replace
+        else {
+            docx checkpoint, name("`ck'") replace
+            assert r(toc_links) == 1
+            docx save "`f'", replace
+            assert r(toc_links) == 1
+        }
+    }
+    dxc_zipchk "`g'"
+    local n0 = r(n)
+    assert r(nbs) == 0 & r(nreq) == 4
+    foreach z in ck f {
+        dxc_zipchk "``z''"
+        assert r(nbs) == 0 & r(nreq) == 4 & r(n) == `n0'
+        docxlabel "``z''"
+        assert r(found) == 0
+        dxc_unzip "``z''"
+        dxc_cnt "`r(dir)'" "" " HYPERLINK "
+        assert r(n) == 1
+    }
+end
+
+* c19 (docxlabel 2.0.0, Mata): copy a FAKE sensitivity label (built by the test;
+* no real label needed) with docx save, senslabel(), docx label and docxlabel;
+* read it back; copy it again onto the labelled file (old label replaced)
+program define dxc_c19
+    local src "$DXC_TMP/c19_src.docx"
+    local g "$DXC_TMP/c19_plain.docx"
+    local h "$DXC_TMP/c19_h.docx"
+    local f "$DXC_TMP/c19.docx"
+    local id "d1e2f3a4-1111-2222-3333-0000000dc019"
+    local site "0a1b2c3d-0000-1111-2222-0000000dc019"
+    dxc_mklab "`src'"
+    docxlabel "`src'"
+    assert r(found) == 1 & r(nprops) == 7 & r(labelinfo) == 1
+    assert `"`r(name)'"' == "DXC test label" & "`r(labelid)'" == "`id'" & "`r(siteid)'" == "`site'"
+    * docx save, senslabel(): label copied after the TOC links are set
+    docx begin
+    docx starttoc
+    docx title, text(1 Intro C19) toc
+    docx paragraph
+    putdocx text ("body C19")
+    docx save "`f'", replace senslabel("`src'")
+    assert r(toc_links) == 1
+    docxlabel "`f'"
+    assert r(found) == 1 & r(nprops) == 7 & r(labelinfo) == 1
+    assert `"`r(name)'"' == "DXC test label" & "`r(labelid)'" == "`id'" & "`r(siteid)'" == "`site'"
+    dxc_zipchk "`f'"
+    assert r(nbs) == 0 & r(nreq) == 4
+    dxc_unzip "`f'"
+    local d "`r(dir)'"
+    dxc_cnt "`d'" "" " HYPERLINK "
+    assert r(n) == 1
+    dxc_cnt "`d'" "docProps/custom.xml" "MSIP_Label_`id'_"
+    assert r(n) == 7
+    dxc_cnt "`d'" "docMetadata/LabelInfo.xml" "<clbl:label "
+    assert r(n) == 1
+    dxc_cnt "`d'" "[Content_Types].xml" "/docProps/custom.xml"
+    assert r(n) == 1
+    dxc_cnt "`d'" "[Content_Types].xml" "/docMetadata/LabelInfo.xml"
+    assert r(n) == 1
+    dxc_cnt "`d'" "_rels/.rels" "docMetadata/LabelInfo.xml"
+    assert r(n) == 1
+    * copy again onto the labelled file: still one label, no duplicates
+    docxlabel "`f'", from("`src'")
+    dxc_unzip "`f'"
+    local d "`r(dir)'"
+    dxc_cnt "`d'" "docProps/custom.xml" "MSIP_Label_"
+    assert r(n) == 7
+    dxc_cnt "`d'" "[Content_Types].xml" "/docMetadata/LabelInfo.xml"
+    assert r(n) == 1
+    dxc_cnt "`d'" "_rels/.rels" "docMetadata/LabelInfo.xml"
+    assert r(n) == 1
+    * docx label ..., from() saving(): plain putdocx file -> new labelled file
+    putdocx begin
+    putdocx paragraph
+    putdocx text ("C19 plain")
+    putdocx save "`g'", replace
+    docx label "`g'", from("`src'") saving("`h'") replace
+    docxlabel "`g'"
+    assert r(found) == 0
+    docxlabel "`h'"
+    assert r(found) == 1 & "`r(labelid)'" == "`id'"
+    dxc_zipchk "`h'"
+    assert r(nbs) == 0 & r(nreq) == 4
+end
+
 * ----------------------------------------------------------------------- run
-foreach t in c01 c02 c03 c04 c05 c06 c07 c08 c09 c10 c11 c12 c13 c14 c15 c16 {
+foreach t in c01 c02 c03 c04 c05 c06 c07 c08 c09 c10 c11 c12 c13 c14 c15 c16 c17 c18 c19 {
     dxc_run `t'
 }
 
