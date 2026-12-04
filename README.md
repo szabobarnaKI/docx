@@ -20,7 +20,7 @@
 ## Requirements
 
 - Stata **16** or later. The links from the table of contents to the headings work in every version (set by `docx save`); only option `nativelink` (putdocx's own links) needs Stata **18**; `docx collect` and `etable` tables need Stata **17**.
-- **So far, `docx` has been tested on Stata 19 only.** See [Compatibility test](#compatibility-test-stata-16-18) below – if you use Stata 16.0 to 18.x, your feedback decides how low the minimum version can be set.
+- **So far, `docx` has been tested on Stata 19 and Stata 16.1 (Windows) only.** See [Compatibility test](#compatibility-test-stata-16-18) below – if you use Stata 16.0 to 18.x, your feedback decides how low the minimum version can be set.
 - Files are unpacked and packed again with Stata's `unzipfile` and `zipfile` (table-of-contents links, sensitivity labels), and the XML is changed in Mata. It does not start Word, PowerShell, VBScript or any other program, so they also work where these are blocked by IT policy.
 
 ## Installation

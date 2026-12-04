@@ -539,10 +539,10 @@ with error 199 in Stata 16). TOC links and sensitivity labels are set by unpacki
 {p_end}
 
 {pstd}
-{bf:So far, docx has been tested on Stata 19 only.} {cmd:docx} also uses two undocumented parts of
-{cmd:putdocx}: its document handle (global
-{cmd:ST__DOCX_ID}, in {cmd:docx checkpoint}) and the Mata function {cmd:_docx_table_get_info()} (in the header-row
-detection of {cmd:docx tableshader} and when it applies SMCL markup in tables). {cmd:docx} checks for both and stops
+{bf:So far, docx has been tested on Stata 19 and Stata 16.1 (Windows) only.} {cmd:docx} also uses two
+undocumented parts of {cmd:putdocx}: its document handle (global {cmd:ST__DOCX_ID}, in {cmd:docx checkpoint})
+and the Mata function {cmd:_docx_table_get_info()} (in the header-row detection of {cmd:docx tableshader} and when it
+applies SMCL markup in tables). {cmd:docx} checks for both and stops
 with a clear message if they are missing; markup in tables filled by {cmd:putdocx} is then left as it is, with a
 note. They may also work differently in older versions. If you use Stata 16.0 to 18.x, please run the
 compatibility test and report the result, so that the minimum version can be set as low as it really works. The test

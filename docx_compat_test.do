@@ -1,7 +1,7 @@
 * docx_compat_test.do -- compatibility test for docx 1.8.0 (03dec2026)
 *
 * docx is declared for Stata 16 and later, but has so far been tested on
-* Stata 19 only. This file checks whether docx works on YOUR Stata version.
+* Stata 19 and Stata 16.1 (Windows) only. This file checks whether docx works on YOUR Stata version.
 * It is meant for Stata 16.0 to 18.x; on Stata 19 it runs as a reference.
 *
 * How to run it:
