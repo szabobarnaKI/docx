@@ -386,8 +386,8 @@ or other content are left as they are, and a note lists them. A rewritten cell k
 (borders, vertical alignment, cell shading, merged cells), its horizontal
 alignment, and the font, size, colour, bold, italic, underline and run shading of its first run. Other paragraph
 formatting of the cell (spacing, indentation) is reset to the {cmd:putdocx} default.{p_end}
-{phang2}o{space 2}{cmd:docx table} and {cmd:docx collect} save a temporary copy of the document in {cmd:c(tmpdir)} and
-read it back, so they take longer than the {cmd:putdocx} commands for large documents.{p_end}
+{phang2}o{space 2}In large documents, {cmd:docx table} and {cmd:docx collect} take longer than the
+{cmd:putdocx} commands.{p_end}
 {phang2}o{space 2}{it:Links in cells}: {cmd:putdocx} drops the run formatting of linked text in table cells. In TOC
 lines and in cells with {opt bookmarklink()} or {opt hyperlink()}, only the parts of the text without markup
 formatting are clickable; the formatted parts keep their format. If the whole text is formatted, the link is kept and
@@ -497,7 +497,7 @@ testing.
 
 {pstd}
 By default (since version 1.5.0), every table-of-contents line written by {cmd:docx title} or {cmd:docx subtitle}
-with {opt toc} becomes one link to its title (a Word HYPERLINK field), blanks and formatted parts included, in every
+with {opt toc} becomes one link to its title, blanks and formatted parts included, in every
 Stata version. The link cannot be made by {cmd:putdocx}, so {cmd:docx} writes two visible
 placemarkers, {cmd:@@DOCXBM}{it:#}{cmd:@@} at the start of the title and {cmd:@@DOCXLK}{it:#}{cmd:@@} at the end of the
 TOC line, and {cmd:docx save} turns them into the bookmark and the link in the saved file. {cmd:docx checkpoint} does
@@ -507,9 +507,8 @@ in its copy; the open document keeps the placemarkers until {cmd:docx save}.
 
 {pstd}
 {bf:Save such a document with} {cmd:docx save}. Saved with {cmd:putdocx save}, the file contains the placemarkers as
-text and those TOC lines have no links. {cmd:docx save} sets the links with Stata's {helpb unzipfile} and
-{helpb zipfile}, in every Stata version; if this fails, {cmd:docx save} stops with an error after saving, and
-the file keeps the placemarkers.
+text and those TOC lines have no links. If the links cannot be set, {cmd:docx save} stops with an error after
+saving, and the file keeps the placemarkers.
 {p_end}
 
 {pstd}
@@ -521,9 +520,8 @@ with and without {opt nativelink} can be mixed in one document.
 {p_end}
 
 {pstd}
-{cmd:docx save} unpacks the saved file into a temporary folder, rewrites {cmd:word/document.xml}, packs the file
-again and stores
-{cmd:r(toc_bookmarks)} and {cmd:r(toc_links)}, the number of bookmarks set and of TOC lines linked.
+{cmd:docx save} stores {cmd:r(toc_bookmarks)} and {cmd:r(toc_links)}, the number of bookmarks set and of TOC
+lines linked.
 {p_end}
 
 
@@ -534,19 +532,17 @@ again and stores
 {cmd:docx} requires Stata 16 or later. The default solution for the table of contents links to the titles should
 work in every Stata version. The alternative, using {help docx##toclinks:nativelink}, has a simpler code but
 requires Stata 18.0 or higher. {cmd:docx collect} and {cmd:etable} tables need Stata 17 ({cmd:docx collect} stops
-with error 199 in Stata 16). TOC links and sensitivity labels are set by unpacking the saved file with
-{helpb unzipfile} and packing it again with {helpb zipfile}.
+with error 199 in Stata 16).
 {p_end}
 
 {pstd}
-{bf:So far, docx has been tested on Stata 19 and Stata 16.1 (Windows) only.} {cmd:docx} also uses two
+{bf:So far, docx has been tested on Stata 19 and Stata 16.1 on Windows.} {cmd:docx} uses two
 undocumented parts of {cmd:putdocx}: its document handle (global {cmd:ST__DOCX_ID}, in {cmd:docx checkpoint})
 and the Mata function {cmd:_docx_table_get_info()} (in the header-row detection of {cmd:docx tableshader} and when it
 applies SMCL markup in tables). {cmd:docx} checks for both and stops
 with a clear message if they are missing; markup in tables filled by {cmd:putdocx} is then left as it is, with a
-note. They may also work differently in older versions. If you use Stata 16.0 to 18.x, please run the
-compatibility test and report the result, so that the minimum version can be set as low as it really works. The test
-is included in the package:
+note. They may also work differently in older versions. In case you run into any bugs, please run the
+compatibility test, and give me a feedback. The test is included in the package:
 {p_end}
 
 {phang}{cmd:. cd "}{it:an empty folder}{cmd:"}{p_end}

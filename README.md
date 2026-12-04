@@ -9,9 +9,9 @@
 - **One-line document setup** – `docx begin` opens a new document with 0.5-inch margins and centred page numbers in the footer.
 - **Title page helpers** – main title, date and author with a standard layout.
 - **Standardised headings** – `docx title` and `docx subtitle` give uniform section and subsection headings.
-- **Table of contents with internal links** – `docx starttoc` inserts a TOC; each heading added with the `toc` option gets a TOC line that links to it: the whole line is one link (a Word HYPERLINK field), blanks and formatted parts included, in every Stata version (set by `docx save`).
+- **Table of contents with internal links** – `docx starttoc` inserts a TOC; each heading added with the `toc` option gets a TOC line that links to it: the whole line is one link, blanks and formatted parts included, in every Stata version (save with `docx save`).
 - **Zebra-shaded tables** – `docx tableshader` shades the header rows and every other body row of a `putdocx` table, and detects the number of header rows itself.
-- **SMCL markup** – bold, italic, underline, superscript, subscript, Greek letters and symbols in `docx text`, titles, TOC lines, table cells, and the cells of `data()`, `matrix()`, `etable` and `collect` tables (for example from variable labels). Applied in memory: regardless of markup, `docx save` and a plain `putdocx save` give the same file, unless a table of contents is used. With a TOC, save with `docx save`; otherwise the file keeps placemarkers around the title/subtitle texts and the TOC links are not correct (with `nativelink`, `putdocx save` also works).
+- **SMCL markup** – bold, italic, underline, superscript, subscript, Greek letters and symbols in `docx text`, titles, TOC lines, table cells, and the cells of `data()`, `matrix()`, `etable` and `collect` tables (for example from variable labels). Markup needs no special saving: `docx save` and a plain `putdocx save` give the same file, unless a table of contents is used. With a TOC, save with `docx save`; otherwise the file keeps placemarkers around the title/subtitle texts and the TOC links are not correct (with `nativelink`, `putdocx save` also works).
 - **Checkpoints** – `docx checkpoint` writes the document to disk without closing it, so you can look at intermediate output and keep editing.
 - **Never overwrite old output** – `docx save, path() filestub()` adds a running number to the file name (`report1.docx`, `report2.docx`, …); `docx save filename` saves to an exact name, like `putdocx save`.
 - **Sensitivity labels** – `docx label` (or `docxlabel` on its own) copies a Microsoft Purview sensitivity label from an already-labelled file, so Word opens the Stata output as labelled and editable instead of read-only. `docx save, senslabel()` (abbreviation `sens()`) does this as part of saving.
@@ -19,9 +19,8 @@
 
 ## Requirements
 
-- Stata **16** or later. The links from the table of contents to the headings work in every version (set by `docx save`); only option `nativelink` (putdocx's own links) needs Stata **18**; `docx collect` and `etable` tables need Stata **17**.
-- **So far, `docx` has been tested on Stata 19 and Stata 16.1 (Windows) only.** See [Compatibility test](#compatibility-test-stata-16-18) below – if you use Stata 16.0 to 18.x, your feedback decides how low the minimum version can be set.
-- Files are unpacked and packed again with Stata's `unzipfile` and `zipfile` (table-of-contents links, sensitivity labels), and the XML is changed in Mata. It does not start Word, PowerShell, VBScript or any other program, so they also work where these are blocked by IT policy.
+- Stata **16** or later. The links from the table of contents to the headings work in every version; only option `nativelink` needs Stata **18**; `docx collect` and `etable` tables need Stata **17**.
+- So far, `docx` has been tested on Stata 19 and Stata 16.1 on Windows. In case you run into any bugs, please run the [Compatibility test](#compatibility-test-stata-16-18) below, and give me a feedback.
 
 ## Installation
 
@@ -183,7 +182,7 @@ docx collect
 
 Limitations:
 
-- **Tables filled by `putdocx`** (`data()`, `matrix()`, `etable`, `mata()`, `collect`): only cells with one paragraph of plain text are rewritten; others are left as they are and listed in a note. A rewritten cell keeps its cell properties (borders, vertical alignment, shading, merges), its horizontal alignment, and the font, size, colour, bold/italic/underline and run shading of its first run; other paragraph formatting (spacing, indentation) is reset to the `putdocx` default. `docx` saves a temporary copy of the document in `c(tmpdir)` to find these cells.
+- **Tables filled by `putdocx`** (`data()`, `matrix()`, `etable`, `mata()`, `collect`): only cells with one paragraph of plain text are rewritten; others are left as they are and listed in a note. A rewritten cell keeps its cell properties (borders, vertical alignment, shading, merges), its horizontal alignment, and the font, size, colour, bold/italic/underline and run shading of its first run; other paragraph formatting (spacing, indentation) is reset to the `putdocx` default.
 - **Links in cells**: `putdocx` drops the format of linked runs in table cells. In TOC lines and cells with `bookmarklink()`/`hyperlink()`, only the parts without markup format are clickable; if the whole text is formatted, the link is kept and the format lost.
 - `docx table name = etable` (like `putdocx table = etable`) needs the estimation results displayed just before; any `putdocx`/`docx` command in between gives error 111. Replay the estimation command first.
 - A later native `putdocx table name(i,j) = …` writes its text as it is; use `docx table` for cells with markup.
@@ -191,7 +190,7 @@ Limitations:
 
 ## Links in the table of contents
 
-Since version 1.5.0, every TOC line written with `toc` is one link to its heading (a Word HYPERLINK field), blanks and formatted parts included, in **every** Stata version:
+Since version 1.5.0, every TOC line written with `toc` is one link to its heading, blanks and formatted parts included, in **every** Stata version:
 
 ```stata
 docx title, text(3 Effect of {it:x}) toc
@@ -199,7 +198,7 @@ docx subtitle, text(3.1 Results for {&beta}{sub:1}) toc
 docx save "report.docx", replace
 ```
 
-`putdocx` cannot make this link, so `docx` writes two visible placemarkers – `@@DOCXBM#@@` at the start of the heading and `@@DOCXLK#@@` at the end of the TOC line – and `docx save` turns them into the bookmark and the link in the saved file (with Stata's `unzipfile` and `zipfile`). `docx checkpoint` does the same in its copy; the open document keeps the placemarkers until `docx save`.
+`putdocx` cannot make this link, so `docx` writes two visible placemarkers – `@@DOCXBM#@@` at the start of the heading and `@@DOCXLK#@@` at the end of the TOC line – and `docx save` turns them into the bookmark and the link in the saved file. `docx checkpoint` does the same in its copy; the open document keeps the placemarkers until `docx save`.
 
 **Save such a document with `docx save`.** Saved with `putdocx save`, the file contains the placemarkers as text and those TOC lines have no links.
 
@@ -228,7 +227,7 @@ docxlabel "report.docx"
 | `saving(newfile)` | Write the result to `newfile`; by default *target* is changed in place. |
 | `replace` | Allow `saving()` to overwrite an existing file. |
 
-Office stores a label in up to two places, and both are copied when present: the `MSIP_Label_*` custom document properties (`docProps/custom.xml`) and the `docMetadata/LabelInfo.xml` part with its relationship and content type. Any existing label in the target is removed first; nothing else in the file changes.
+The whole label is copied. Any existing label in the target is replaced; nothing else in the file changes.
 
 Limitations: only the label metadata is copied – visual markings that a label may add (header, footer, watermark) are not created; Word may add them the next time it saves the file. Files encrypted by a protecting label or a password cannot be read or changed. Close the target in Word before running the command.
 
