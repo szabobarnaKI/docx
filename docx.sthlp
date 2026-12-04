@@ -541,8 +541,8 @@ undocumented parts of {cmd:putdocx}: its document handle (global {cmd:ST__DOCX_I
 and the Mata function {cmd:_docx_table_get_info()} (in the header-row detection of {cmd:docx tableshader} and when it
 applies SMCL markup in tables). {cmd:docx} checks for both and stops
 with a clear message if they are missing; markup in tables filled by {cmd:putdocx} is then left as it is, with a
-note. They may also work differently in older versions. In case you run into any bugs, please run the
-compatibility test, and give me a feedback. The test is included in the package:
+note. They may also work differently in other versions. If you run into any bugs, please run the
+compatibility test and send me your feedback. The test is included in the package:
 {p_end}
 
 {phang}{cmd:. cd "}{it:an empty folder}{cmd:"}{p_end}
@@ -552,8 +552,7 @@ compatibility test, and give me a feedback. The test is included in the package:
 {pstd}
 It writes {cmd:docx_compat_test.log} and a sample report {cmd:docx_compat_test.docx} in the current folder. Please
 attach the log, and say whether the sample report opens in Word without an error message, in the {cmd:docx} thread
-on Statalist or in an issue at {browse "https://github.com/szabobarnaKI/docx/issues"}. Reports that everything passed
-are just as useful.
+on Statalist or in an issue at {browse "https://github.com/szabobarnaKI/docx/issues"}.
 {p_end}
 
 

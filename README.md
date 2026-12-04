@@ -20,7 +20,7 @@
 ## Requirements
 
 - Stata **16** or later. The links from the table of contents to the headings work in every version; only option `nativelink` needs Stata **18**; `docx collect` and `etable` tables need Stata **17**.
-- So far, `docx` has been tested on Stata 19 and Stata 16.1 on Windows. In case you run into any bugs, please run the [Compatibility test](#compatibility-test-stata-16-18) below, and give me a feedback.
+- So far, `docx` has been tested on Stata 19 and Stata 16.1 on Windows. If you run into any bugs, please run the [compatibility test](#compatibility-test) below and send me your feedback.
 
 ## Installation
 
@@ -31,9 +31,9 @@ help docx
 
 This installs `docx` and `docxlabel` with their help files. To update later, run the same `net install` line again.
 
-## Compatibility test (Stata 16–18)
+## Compatibility test
 
-The minimum version is set to 16 because the commands `docx` uses exist there, but `docx` also relies on two undocumented parts of `putdocx` (its document handle `ST__DOCX_ID`, used by checkpoints, and `_docx_table_get_info()`, used by the header-row detection in `tableshader` and for markup in tables) that may be missing or behave differently in older versions. The package therefore includes a test do-file. If you use **Stata 16.0 to 18.x**, please run it after installing `docx`:
+`docx` has been tested on Stata 19 and Stata 16.1 on Windows. It also relies on two undocumented parts of `putdocx` (its document handle `ST__DOCX_ID`, used by checkpoints, and `_docx_table_get_info()`, used by the header-row detection in `tableshader` and for markup in tables) that may be missing or behave differently in other versions. If you run into any bugs, please run the test do-file included in the package:
 
 ```stata
 cd "C:/some/empty/folder"
@@ -43,12 +43,10 @@ do docx_compat_test.do
 
 It runs 19 short tests in a temporary folder and writes `docx_compat_test.log` and a sample report `docx_compat_test.docx` in the current folder. If your organisation uses sensitivity labels, first set `global DOCX_COMPAT_LABELFILE "<a .docx that already has your label>"`, so the sample report gets it. It runs `clear all`, so it stops first if you have unsaved data or an open `putdocx` document. The log contains only the Stata version, the operating system, the `docx` version and the test results.
 
-Please report the result – a report that everything passed is just as useful – either in the `docx` thread on Statalist or in a [GitHub issue](https://github.com/szabobarnaKI/docx/issues):
+Please send me your feedback, either in the `docx` thread on Statalist or in a [GitHub issue](https://github.com/szabobarnaKI/docx/issues):
 
 1. attach `docx_compat_test.log`;
 2. say whether `docx_compat_test.docx` opens in Word without an error message, and whether its table-of-contents lines are clickable (the default whole-line links, so they should be in every version).
-
-The `version` statement will then be set to the lowest version that is known to work.
 
 ## Quick start
 
@@ -253,7 +251,7 @@ Limitations: only the label metadata is copied – visual markings that a label 
 |---|---|
 | `docx.ado`, `docx.sthlp` | The `docx` command and its help file |
 | `docxlabel.ado`, `docxlabel.sthlp` | The `docxlabel` command (also `docx label`) and its help file |
-| `docx_compat_test.do` | Compatibility test for Stata 16–18 (`net get docx`) |
+| `docx_compat_test.do` | Compatibility test (`net get docx`) |
 | `docx.pkg`, `stata.toc` | Package description used by `net install` |
 
 ## Help

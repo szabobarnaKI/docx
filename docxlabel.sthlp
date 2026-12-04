@@ -37,16 +37,7 @@
 opens the new file as already labelled. It needs Stata 16 or later.
 
 {pstd}
-Word stores a label in two places, and {cmd:docxlabel} copies both when present:
-
-{phang2}1. the {cmd:MSIP_Label_}{it:guid}{cmd:_*} custom document properties in {cmd:docProps/custom.xml}
-(Enabled, SetDate, Method, Name, SiteId, ActionId, ContentBits);{p_end}
-{phang2}2. the part {cmd:docMetadata/LabelInfo.xml} with its relationship and content type (newer Office
-versions).{p_end}
-
-{pstd}
-Existing label metadata in {it:target} is removed first; other custom properties of {it:target} are kept and
-renumbered. Nothing else in {it:target} is changed.
+The whole label is copied. Any existing label in {it:target} is replaced; nothing else in {it:target} changes.
 
 {pstd}
 {cmd:docxlabel} is part of the {helpb docx} package and can also be called as {cmd:docx label} with the same syntax.
